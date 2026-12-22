@@ -69,9 +69,9 @@ struct LibraryView: View {
             }
         case .failed:
             ContentUnavailableView {
-                Label("Search did not work", systemImage: "wifi.exclamationmark")
+                Label("Search Unavailable", systemImage: "wifi.exclamationmark")
             } description: {
-                Text("Check the connection. Links still open.")
+                Text("Check your internet connection. Links still work.")
             } actions: {
                 Button("Try Again") { Task { await search() } }
             }

@@ -157,7 +157,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Играть"
+            "value": "Воспроизвести"
           }
         }
       }
@@ -167,7 +167,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Дальше"
+            "value": "Вперед"
           }
         }
       }
@@ -312,12 +312,12 @@
         }
       }
     },
-    "Nothing playing": {
+    "Not Playing": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ничего не играет"
+            "value": "Не исполняется"
           }
         }
       }
@@ -337,17 +337,17 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вставь ссылку на YouTube или найди микс"
+            "value": "Вставьте ссылку на YouTube или найдите микс"
           }
         }
       }
     },
-    "Ad, the mix starts right after": {
+    "Ad. The mix starts right after it.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Реклама, микс начнется сразу после"
+            "value": "Реклама. Микс начнется сразу после нее."
           }
         }
       }
@@ -442,22 +442,22 @@
         }
       }
     },
-    "Search did not work": {
+    "Search Unavailable": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поиск не сработал"
+            "value": "Поиск недоступен"
           }
         }
       }
     },
-    "Check the connection. Links still open.": {
+    "Check your internet connection. Links still work.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверь интернет. По ссылкам все еще открывается."
+            "value": "Проверьте подключение к интернету. Ссылки по-прежнему работают."
           }
         }
       }
@@ -467,7 +467,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Еще раз"
+            "value": "Повторить"
           }
         }
       }
@@ -477,7 +477,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вставь ссылку на YouTube, перетащи ее в окно или начни с этого"
+            "value": "Вставьте ссылку на YouTube, перетащите ее в окно или выберите один из запросов"
           }
         }
       }
@@ -487,7 +487,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Убрать из медиатеки"
+            "value": "Удалить из медиатеки"
           }
         }
       }
@@ -497,7 +497,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "К плееру"
+            "value": "Вернуться к плееру"
           }
         }
       }
@@ -597,7 +597,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не обязательно. С YouTube Premium пропадет реклама."
+            "value": "Необязательно. С YouTube Premium реклама не показывается."
           }
         }
       }

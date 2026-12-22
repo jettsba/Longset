@@ -356,7 +356,7 @@ private struct TitleRow: View {
     private var isFailed: Bool { if case .failed = player.status { true } else { false } }
 
     private var title: String {
-        guard let video = player.video else { return String(localized: "Nothing playing") }
+        guard let video = player.video else { return String(localized: "Not Playing") }
         if let chapter = player.chapter { return chapter.title }
         return video.title.isEmpty ? String(localized: "Loading…") : video.title
     }
@@ -364,7 +364,7 @@ private struct TitleRow: View {
     private var subtitle: String {
         if case .failed(let reason) = player.status { return reason }
         guard let video = player.video else { return String(localized: "Paste a YouTube link or find a mix") }
-        if player.isAd { return String(localized: "Ad, the mix starts right after") }
+        if player.isAd { return String(localized: "Ad. The mix starts right after it.") }
         return player.chapter == nil ? video.channel : "\(video.channel) · \(video.title)"
     }
 }
