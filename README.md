@@ -19,6 +19,7 @@ Desktop mini player for YouTube mixes
 - **Any size:** upright player, wide window, small tile or a thin strip. Just resize it.
 - **System player:** shows up in macOS Now Playing and responds to its controls.
 - **Search and history,** with a filter for videos longer than 20 minutes.
+- **No ads** in the middle of a mix.
 - **Also:** remembers where you stopped, sleep timer, repeat, always on top, English and Russian.
 
 With the cover or the record on, the video loads in 144p to save traffic. The audio stream stays the same.
@@ -51,7 +52,7 @@ Or open `Longset.xcodeproj` in Xcode and press ⌘R. `Tests/run.sh` checks track
 
 ## How it works
 
-Longset opens the regular YouTube page in a `WKWebView`, hides everything except the video and draws native SwiftUI controls on top. The page and the app talk through a small script, [`bridge.js`](Longset/Web/bridge.js). No API keys and no downloading, ads play as usual.
+Longset opens the regular YouTube page in a `WKWebView`, hides everything except the video and draws native SwiftUI controls on top. The page and the app talk through a small script, [`bridge.js`](Longset/Web/bridge.js). No API keys and no downloading. A second script, [`adblock.js`](Longset/Web/adblock.js), removes the ads, and a switch in Settings turns it off.
 
 If YouTube changes its page and something stops working, please [open an issue](https://github.com/jettsba/longset/issues).
 

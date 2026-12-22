@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(Preference.ambient) private var ambient = true
     @AppStorage(Preference.floating) private var floating = false
     @AppStorage(Preference.resume) private var resume = true
+    @AppStorage(Preference.blocksAds) private var blocksAds = true
     @State private var account = Account()
 
     var body: some View {
@@ -32,6 +33,8 @@ struct SettingsView: View {
                 Toggle("Continue long videos where you left off", isOn: $resume)
             }
             Section {
+                Toggle("Block ads", isOn: $blocksAds)
+                    .onChange(of: blocksAds) { player.applyAdBlocking() }
                 LabeledContent(account.isSignedIn ? "Signed in" : "Not signed in") {
                     if account.isSignedIn {
                         Button("Sign Out") { Task { await account.signOut(); player.reload() } }
@@ -40,17 +43,54 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("YouTube account")
+                Text(verbatim: "YouTube")
             } footer: {
-                Text("Optional. With YouTube Premium the ads go away.")
+                Text("Signing in is optional. Some videos are not available without an account.")
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
+        .background(FocusReset())
         .task { await account.refresh() }
     }
+}
+
+/// With keyboard navigation on, macOS opens a window with its first control focused.
+/// Here nothing is until Tab is pressed.
+private struct FocusReset: NSViewRepresentable {
+    final class Probe: NSView {
+        private var observers: [NSObjectProtocol] = []
+        private var isFresh = true
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard let window else { return }
+            isFresh = true
+            observe(NSWindow.didBecomeKeyNotification, of: window) { $0.clear() }
+            observe(NSWindow.willCloseNotification, of: window) { $0.isFresh = true }
+            if window.isKeyWindow { clear() }
+        }
+
+        private func observe(_ name: Notification.Name, of window: NSWindow, action: @escaping @MainActor (Probe) -> Void) {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if let self { action(self) } }
+            })
+        }
+
+        private func clear() {
+            guard isFresh else { return }
+            isFresh = false
+            // After the window has picked its first control.
+            DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(nil) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
 }
 
 private struct StyleTile: View {
@@ -73,6 +113,7 @@ private struct StyleTile: View {
                 Text(style.name).fontWeight(isSelected ? .semibold : .regular)
             }
             .contentShape(Rectangle())
+            .contentShape(.focusEffect, .rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -126,7 +167,12 @@ final class Account: NSObject, WKNavigationDelegate, NSWindowDelegate {
 
     func signIn(done: @escaping () -> Void) {
         self.done = done
-        let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 480, height: 640))
+        let configuration = WKWebViewConfiguration()
+        // macOS keeps passkeys for browsers only. Told there are none, Google asks for something
+        // that works here, like a tap on the phone, and not for a key it can never get.
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "delete window.PublicKeyCredential;", injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 480, height: 640), configuration: configuration)
         view.customUserAgent = YouTubePage.userAgent
         view.navigationDelegate = self
         view.load(URLRequest(url: URL(string: "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F")!))

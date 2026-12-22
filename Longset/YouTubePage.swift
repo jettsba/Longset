@@ -54,9 +54,19 @@ final class YouTubePage: NSObject {
 
         let controller = configuration.userContentController
         controller.add(WeakHandler(self), name: "bridge")
-        controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        addScripts()
 
         if ProcessInfo.processInfo.environment["LONGSET_SILENT"] != nil { silence() }
+    }
+
+    /// From the next load on the page runs with or without the ad blocker, as the settings say.
+    func addScripts() {
+        let controller = view.configuration.userContentController
+        controller.removeAllUserScripts()
+        let blocksAds = UserDefaults.standard.bool(forKey: Preference.blocksAds)
+        for source in (blocksAds ? [Self.adBlocker] : []) + [Self.bridge] {
+            controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
     }
 
     func load(_ id: String, at time: Double) {
@@ -105,12 +115,12 @@ final class YouTubePage: NSObject {
         unsafeBitCast(view.method(for: selector), to: Setter.self)(view, selector, 1)
     }
 
-    private static let script: String = {
-        let read = { (name: String, type: String) in
-            Bundle.main.url(forResource: name, withExtension: type).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-        }
-        return read("bridge", "js").replacingOccurrences(of: "/*CSS*/", with: read("bridge", "css"))
-    }()
+    private static let bridge = read("bridge", "js").replacingOccurrences(of: "/*CSS*/", with: read("bridge", "css"))
+    private static let adBlocker = read("adblock", "js")
+
+    private static func read(_ name: String, _ type: String) -> String {
+        Bundle.main.url(forResource: name, withExtension: type).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
 }
 
 extension YouTubePage: WKScriptMessageHandler {

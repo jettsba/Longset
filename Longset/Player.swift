@@ -322,10 +322,20 @@ final class Player {
         page.setQuality(style != .video ? "tiny" : showsLargePicture ? "hd1080" : "hd720")
     }
 
-    /// Picks up a sign-in or a sign-out.
+    func applyAdBlocking() {
+        page.addScripts()
+        reload()
+    }
+
+    /// Picks up a sign-in, a sign-out or other scripts. When paused, only with the next play.
     func reload() {
         guard loadedID != nil else { return }
-        load(at: time)
+        if isPlaying { return load(at: time) }
+        saveProgress(force: true)
+        loadedID = nil
+        hasPicture = false
+        isAd = false
+        page.unload()
     }
 
     func saveProgress(force: Bool = false) {

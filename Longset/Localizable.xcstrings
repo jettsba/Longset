@@ -532,16 +532,6 @@
         }
       }
     },
-    "YouTube account": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Аккаунт YouTube"
-          }
-        }
-      }
-    },
     "Signed in": {
       "localizations": {
         "ru": {
@@ -592,12 +582,32 @@
         }
       }
     },
-    "Optional. With YouTube Premium the ads go away.": {
+    "Block ads": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Необязательно. С YouTube Premium реклама не показывается."
+            "value": "Блокировать рекламу"
+          }
+        }
+      }
+    },
+    "About Longset": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О приложении Longset"
+          }
+        }
+      }
+    },
+    "Signing in is optional. Some videos are not available without an account.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входить необязательно. Некоторые видео недоступны без аккаунта."
           }
         }
       }

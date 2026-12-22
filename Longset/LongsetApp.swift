@@ -22,6 +22,9 @@ struct PlayerCommands: Commands {
     @AppStorage(Preference.repeats) private var repeats = false
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Longset") { showAbout() }
+        }
         CommandGroup(replacing: .newItem) {
             Button("Find a Mix…") { delegate.showLibrary() }
                 .keyboardShortcut("f")
@@ -53,5 +56,21 @@ struct PlayerCommands: Commands {
             Divider()
         }
         CommandGroup(replacing: .help) {}
+    }
+
+    private func showAbout() {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.paragraphSpacing = 4
+        let credits = NSMutableAttributedString(string: "Crafted by jettsba\nSource code", attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
+        ])
+        for (text, link) in [("jettsba", "https://jettsba.dev"), ("Source code", "https://github.com/jettsba/longset")] {
+            credits.addAttribute(.link, value: URL(string: link)!, range: (credits.string as NSString).range(of: text))
+        }
+        // The empty version leaves out the build number.
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .version: ""])
+        NSApp.activate()
     }
 }

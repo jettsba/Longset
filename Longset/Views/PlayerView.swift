@@ -66,6 +66,8 @@ struct PlayerView: View {
             .onChange(of: layout.card.height > 420, initial: true) { player.showsLargePicture = layout.card.height > 420 }
         }
         .ignoresSafeArea()
+        // The keys drive the player here, not the buttons, so a focus ring would only mislead.
+        .focusEffectDisabled()
         .contextMenu { PlayerMenu() }
         .onHover { screen.isHovered = $0 }
         .dropDestination(for: URL.self) { urls, _ in
