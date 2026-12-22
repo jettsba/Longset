@@ -1,0 +1,30 @@
+/* Leaves nothing of the page but the player, stretched over the whole view. */
+html, body { background: #000 !important; overflow: hidden !important; }
+body * { visibility: hidden; }
+
+#movie_player, #movie_player * { visibility: visible; }
+#movie_player {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 2147483647 !important;
+  background: #000 !important;
+}
+#movie_player .html5-video-container {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+#movie_player video {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+/* Ads keep their own interface, the skip button included. */
+#movie_player.ad-showing video { object-fit: contain !important; }
+#movie_player:not(.ad-showing) > :not(.html5-video-container) { display: none !important; }
