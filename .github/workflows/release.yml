@@ -1,0 +1,25 @@
+# Push a tag like v1.4 and a draft release with the disk image appears.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Longset.dmg
+        run: Scripts/release.sh
+        env:
+          TAG: ${{ github.ref_name }}
+      - name: Draft the release
+        run: gh release create "$TAG" build/Longset.dmg --draft --verify-tag --title "Longset ${TAG#v}" --generate-notes
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
