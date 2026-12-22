@@ -38,6 +38,37 @@ for text in ["deep house", "", "https://youtube.com.evil.com/watch?v=yfzDBgEpTQU
     check(VideoLink(text), nil)
 }
 
+// Counts and lengths the way YouTube writes them.
+check(["1.4M views", "117K", "1,234 views", "91", "1 view", "2.1B views", "No views", "3 weeks ago"].map(Catalog.count),
+      [1_400_000, 117_000, 1234, 91, 1, 2_100_000_000, nil, nil])
+check(["1:05:21", "3:07", "LIVE", "New", "42"].map(Catalog.seconds), [3921, 187, nil, nil, nil])
+
+func mix(_ id: String, _ channel: String = "", minutes: Double = 60, hoursAgo: Double? = nil, position: Double = 0) -> Video {
+    Video(id: id, title: id, channel: channel.isEmpty ? id : channel, duration: minutes * 60, position: position,
+          playedAt: hoursAgo.map { .now.addingTimeInterval($0 * -3600) } ?? .distantPast)
+}
+func next(_ video: Video, _ related: [Video], _ history: [Video] = []) -> [String] {
+    Suggestions.upNext(after: video, from: related, history: history).map(\.id)
+}
+// A mix is followed by a mix, a clip by anything.
+check(next(mix("a"), [mix("clip", minutes: 4), mix("b"), mix("a"), mix("c")]), ["b", "c"])
+check(next(mix("a", minutes: 4), [mix("clip", minutes: 4), mix("b")]), ["clip", "b"])
+check(next(mix("a"), [mix("clip", minutes: 4)]), ["clip"])
+// Not back to what was just on, unless there is nothing else.
+check(next(mix("b"), [mix("a"), mix("c"), mix("d")], [mix("b", hoursAgo: 0), mix("a", hoursAgo: 1), mix("d", hoursAgo: 48)]), ["c", "d"])
+check(next(mix("b"), [mix("a"), mix("c")], [mix("a", hoursAgo: 1), mix("c", hoursAgo: 3)]), ["c", "a"])
+check(next(mix("a"), []), [])
+
+// Listened to comes first, the rest only fills in.
+check(Suggestions.seeds(from: [mix("x"), mix("y", position: 900), mix("z")]).map(\.id), ["y", "x", "z"])
+// Similar to two mixes beats first for one. Heard ones and clips are out, three of a channel at most.
+check(Suggestions.rank([[mix("a"), mix("b"), mix("old")], [mix("c"), mix("b"), mix("clip", minutes: 3)]], excluding: [mix("old")]).map(\.id), ["b", "a", "c"])
+check(Suggestions.rank([(1...5).map { mix("v\($0)", "One") } + [mix("w")]], excluding: []).map(\.id), ["v1", "v2", "v3", "w"])
+
+// A library saved by 1.1 still opens.
+let saved = #"[{"id":"yfzDBgEpTQU","title":"T","channel":"C","duration":60,"chapters":[],"position":0,"playedAt":0}]"#
+check(try? JSONDecoder().decode([Video].self, from: Data(saved.utf8)).count, 1)
+
 let sizes: [(CGSize, PlayerLayout.Form)] = [(PlayerLayout.towerSize, .tower), (PlayerLayout.tileSize, .tile), (PlayerLayout.stripSize, .strip),
                                             (PlayerLayout.minimum, .strip), (CGSize(width: 800, height: 420), .stage), (PlayerLayout.panelMinimum, .tower)]
 for (size, form) in sizes { check(PlayerLayout(size: size, style: .cover, shape: .square).form, form) }

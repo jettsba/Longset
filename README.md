@@ -18,7 +18,9 @@ Desktop mini player for YouTube mixes
 - **Tracklists:** timestamps from the description split the timeline into tracks, next and previous jump between them.
 - **Any size:** upright player, wide window, small tile or a thin strip. Just resize it.
 - **System player:** shows up in macOS Now Playing and responds to its controls.
+- **Endless playback:** when a mix ends, a similar one starts. Swipe up to see what is next and what else is similar.
 - **Search and history,** with a filter for videos longer than 20 minutes.
+- **For You:** mixes picked by your history. No account, the history stays on your Mac.
 - **No ads** in the middle of a mix.
 - **Also:** remembers where you stopped, sleep timer, repeat, always on top, English and Russian.
 
@@ -33,6 +35,7 @@ With the cover or the record on, the video loads in 144p to save traffic. The au
 | ⌘← ⌘→ | Previous or next track |
 | ↑ ↓ | Volume |
 | ⌘F | Search and history |
+| ⌥⌘U | Up next |
 | ⌘V | Open a link from the clipboard |
 | ⌘1 ⌘2 ⌘3 | Video, cover, vinyl |
 | ⌥⌘1 ⌥⌘2 ⌥⌘3 | Player, tile, strip |
@@ -48,7 +51,7 @@ xcodebuild -project Longset.xcodeproj -scheme Longset -configuration Release -de
 open build/Build/Products/Release/Longset.app
 ```
 
-Or open `Longset.xcodeproj` in Xcode and press ⌘R. `Tests/run.sh` checks tracklists, links and layouts.
+Or open `Longset.xcodeproj` in Xcode and press ⌘R. `Tests/run.sh` checks tracklists, links, layouts and suggestions.
 
 ## How it works
 

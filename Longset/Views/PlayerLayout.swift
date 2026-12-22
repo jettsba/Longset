@@ -56,7 +56,7 @@ struct PlayerLayout: Equatable {
             showsVolume = height >= 280
         } else {
             let top = 48.0, margin = 24.0
-            let full = 229.0, short = 196.0, smallest = 120.0
+            let full = 247.0, short = 218.0, smallest = 120.0
             let room = height - top
             if room - short >= smallest {
                 form = .tower

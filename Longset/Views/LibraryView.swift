@@ -8,6 +8,11 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var results: [Video] = []
     @State private var phase = Phase.recent
+    /// The history comes first every time.
+    @State private var showsForYou = false
+    /// More results where these came from.
+    @State private var next: String?
+    @State private var isLoadingMore = false
     @FocusState private var isFocused: Bool
 
     private enum Phase { case recent, searching, results, failed }
@@ -38,16 +43,8 @@ struct LibraryView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Clear")
-                Button { longOnly.toggle() } label: {
-                    Text("20+ min")
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .foregroundStyle(longOnly ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.6))
-                        .background(Color.primary.opacity(longOnly ? 0.85 : 0.1), in: .capsule)
-                }
-                .buttonStyle(.plain)
-                .help("Only videos longer than 20 minutes")
+                Chip(title: "20+ min", isOn: longOnly) { longOnly.toggle() }
+                    .help("Only videos longer than 20 minutes")
             }
         }
         .font(.system(size: 13))
@@ -59,7 +56,7 @@ struct LibraryView: View {
     @ViewBuilder private var content: some View {
         switch phase {
         case .recent where player.library.videos.isEmpty: welcome
-        case .recent: list(player.library.videos, isHistory: true)
+        case .recent: history
         case .searching where results.isEmpty: ProgressView().frame(maxHeight: .infinity)
         case .searching, .results:
             if results.isEmpty {
@@ -68,14 +65,7 @@ struct LibraryView: View {
                 list(results, isHistory: false)
             }
         case .failed:
-            ContentUnavailableView {
-                Label("Search Unavailable", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text("Check your internet connection. Links still work.")
-            } actions: {
-                Button("Try Again") { Task { await search() } }
-            }
-            .frame(maxHeight: .infinity)
+            offline { Task { await search() } }
         }
     }
 
@@ -106,16 +96,75 @@ struct LibraryView: View {
         .frame(maxHeight: .infinity)
     }
 
+    private var history: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Chip(title: "History", isOn: !showsForYou) { showsForYou = false }
+                Chip(title: "For You", isOn: showsForYou) { showsForYou = true }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            if showsForYou {
+                forYou.task { await player.forYou.refresh(from: player.library.videos) }
+            } else {
+                list(player.library.videos, isHistory: true)
+            }
+        }
+    }
+
+    /// Picked by what the history has, on this Mac.
+    @ViewBuilder private var forYou: some View {
+        switch player.forYou.phase {
+        case .loading: ProgressView().frame(maxHeight: .infinity)
+        case .ready where player.forYou.videos.isEmpty:
+            ContentUnavailableView("Nothing Yet", systemImage: "opticaldisc", description: Text("Listen to a few mixes, similar ones will appear here."))
+                .frame(maxHeight: .infinity)
+        case .ready: list(player.forYou.videos, isHistory: false)
+        case .failed:
+            offline { Task { await player.forYou.refresh(from: player.library.videos) } }
+        }
+    }
+
+    private func offline(retry: @escaping () -> Void) -> some View {
+        ContentUnavailableView {
+            Label("Search Unavailable", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text("Check your internet connection. Links still work.")
+        } actions: {
+            Button("Try Again", action: retry)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
     private func list(_ videos: [Video], isHistory: Bool) -> some View {
         ScrollView {
             LazyVStack(spacing: 2) {
                 ForEach(videos) { video in
-                    VideoRow(video: video, isCurrent: video.id == player.video?.id, isHistory: isHistory) { choose(video) }
+                    VideoRow(video: video, isHistory: isHistory) { choose(video) }
                 }
+                if phase == .results, next != nil { moreButton }
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 12)
         }
+    }
+
+    private var moreButton: some View {
+        Button { Task { await loadMore() } } label: {
+            ZStack {
+                Text("Show More")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .opacity(isLoadingMore ? 0 : 1)
+                if isLoadingMore { ProgressView().controlSize(.small) }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(isLoadingMore)
     }
 
     private func choose(_ video: Video) {
@@ -139,9 +188,10 @@ struct LibraryView: View {
         try? await Task.sleep(for: .seconds(0.4))
         guard !Task.isCancelled else { return }
         do {
-            let found = try await Search.videos(matching: query, longOnly: longOnly)
+            let page = try await Catalog.search(query, longOnly: longOnly)
             guard !Task.isCancelled else { return }
-            results = found
+            results = page.videos
+            next = page.next
             phase = .results
         } catch {
             guard !Task.isCancelled else { return }
@@ -149,60 +199,16 @@ struct LibraryView: View {
             phase = .failed
         }
     }
-}
 
-private struct VideoRow: View {
-    let video: Video
-    let isCurrent: Bool
-    let isHistory: Bool
-    let action: () -> Void
-    @Environment(Player.self) private var player
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                AsyncImage(url: video.smallThumbnail) { $0.resizable().scaledToFill() } placeholder: { Color.primary.opacity(0.08) }
-                    .frame(width: 80, height: 45)
-                    .overlay(alignment: .bottom) {
-                        if isHistory, video.resumePoint > 0 {
-                            Bar(value: video.position / video.duration, isActive: false)
-                                .frame(height: 3)
-                                .padding(4)
-                                .environment(\.colorScheme, .dark)
-                        }
-                    }
-                    .clipShape(.rect(cornerRadius: 6))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(video.title)
-                        .font(.system(size: 12, weight: isCurrent ? .semibold : .medium))
-                        .lineLimit(2)
-                    HStack(spacing: 4) {
-                        if isCurrent { Image(systemName: "speaker.wave.2.fill").font(.system(size: 9)) }
-                        Text(video.duration > 0 ? "\(video.channel) · \(video.duration.clock)" : video.channel)
-                            .lineLimit(1)
-                    }
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(8)
-            .background(.primary.opacity(isHovered ? 0.09 : 0), in: .rect(cornerRadius: 10))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .draggable(video.url)
-        .contextMenu {
-            Button("Copy Link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(video.url.absoluteString, forType: .string)
-            }
-            if isHistory {
-                Button("Remove from Library", role: .destructive) { player.library.remove(video) }
-            }
-        }
+    private func loadMore() async {
+        guard let token = next, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        // Without a connection the button simply stays.
+        guard let page = try? await Catalog.more(token), next == token else { return }
+        let known = Set(results.map(\.id))
+        results += page.videos.filter { !known.contains($0.id) }
+        next = page.next
     }
 }
 
@@ -268,29 +274,5 @@ private struct TrackRow: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-    }
-}
-
-private struct PanelBar: View {
-    let title: LocalizedStringKey
-    let canClose: Bool
-    @Environment(PlayerScreen.self) private var screen
-
-    var body: some View {
-        ZStack {
-            Text(title).font(.system(size: 13, weight: .semibold))
-            HStack {
-                Spacer()
-                if canClose {
-                    IconButton("chevron.down", "Back to Player") {
-                        withAnimation(.panel) { screen.panel = nil }
-                    }
-                }
-            }
-        }
-        .frame(height: 48)
-        .padding(.horizontal, 16)
-        .contentShape(Rectangle())
-        .gesture(WindowDragGesture())
     }
 }

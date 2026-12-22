@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return event }
             return self.handle(event) ? nil : event
         }
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self else { return event }
+            return self.swipe(event) ? nil : event
+        }
         observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyPreferences() }
         }
@@ -144,6 +148,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         withAnimation(.panel) { screen.panel = .library }
     }
 
+    func showUpNext() {
+        window?.makeKeyAndOrderFront(nil)
+        withAnimation(.panel) { screen.panel = .upNext }
+    }
+
     func openClipboard() {
         if let text = NSPasteboard.general.string(forType: .string) { open(text) }
     }
@@ -154,6 +163,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window?.makeKeyAndOrderFront(nil)
         withAnimation(.panel) { screen.panel = nil }
         return true
+    }
+
+    private enum Swipe {
+        case ignored, moving(Double), done
+    }
+    private var swipe = Swipe.ignored
+
+    /// Two fingers up bring the list of what comes next, two fingers down put it away.
+    private func swipe(_ event: NSEvent) -> Bool {
+        if event.phase == .began {
+            let listens = switch screen.panel {
+            case nil: player.video != nil
+            case .upNext: screen.isListAtTop
+            default: false
+            }
+            swipe = listens && event.window === window ? .moving(0) : .ignored
+        }
+        switch swipe {
+        case .ignored: return false
+        // The rest of the gesture and its momentum would scroll the list that has just come.
+        case .done: return true
+        case .moving(let distance):
+            guard event.momentumPhase.isEmpty, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) else { return false }
+            let up = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+            let total = distance + (screen.panel == nil ? up : -up)
+            swipe = .moving(total)
+            guard total > 40 else { return false }
+            swipe = .done
+            withAnimation(.panel) { screen.panel = screen.panel == nil ? .upNext : nil }
+            return true
+        }
     }
 
     /// Bare keys, by position, so that they work in any keyboard layout.
@@ -176,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// How the player looks at the moment, shared with the window around it.
 @MainActor @Observable
 final class PlayerScreen {
-    enum Panel { case library, tracks }
+    enum Panel { case library, tracks, upNext }
 
     var panel: Panel? {
         didSet {
@@ -188,6 +228,8 @@ final class PlayerScreen {
     var isHovered = false { didSet { if isHovered != oldValue { onChange?() } } }
     var form = PlayerLayout.Form.tower { didSet { if form != oldValue { onChange?() } } }
 
+    /// Nothing above to scroll to, so a swipe down puts the list away.
+    @ObservationIgnored var isListAtTop = true
     @ObservationIgnored var resize: ((CGSize) -> Void)?
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored var onPanel: ((Panel?) -> Void)?

@@ -8,6 +8,9 @@ struct Video: Codable, Identifiable, Hashable {
     var chapters: [Chapter] = []
     var position: Double = 0
     var playedAt: Date = .distantPast
+    // Optional, because libraries saved by older versions lack them.
+    var views: Int?
+    var finished: Bool?
 
     var url: URL { URL(string: "https://www.youtube.com/watch?v=\(id)")! }
     var smallThumbnail: URL { URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg")! }
@@ -24,6 +27,8 @@ struct Video: Codable, Identifiable, Hashable {
         guard duration > 600, position > 30, position < duration - 60 else { return 0 }
         return position
     }
+
+    var wasHeard: Bool { finished == true || position >= 300 }
 }
 
 struct Chapter: Codable, Hashable {

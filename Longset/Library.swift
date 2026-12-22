@@ -31,7 +31,10 @@ final class Library {
 
     func update(_ video: Video) {
         guard let index = videos.firstIndex(where: { $0.id == video.id }) else { return }
+        // When it was played is known here, not by whoever sends the update.
+        let playedAt = videos[index].playedAt
         videos[index] = video
+        videos[index].playedAt = playedAt
         save()
     }
 

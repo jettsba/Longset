@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(Preference.ambient) private var ambient = true
     @AppStorage(Preference.floating) private var floating = false
     @AppStorage(Preference.resume) private var resume = true
+    @AppStorage(Preference.endless) private var endless = true
     @AppStorage(Preference.blocksAds) private var blocksAds = true
     @State private var account = Account()
 
@@ -31,6 +32,10 @@ struct SettingsView: View {
             Section("Player") {
                 Toggle("Keep on top of other windows", isOn: $floating)
                 Toggle("Continue long videos where you left off", isOn: $resume)
+                Toggle(isOn: $endless) {
+                    Text("Endless playback")
+                    Text("When a video ends, a similar one starts.")
+                }
             }
             Section {
                 Toggle("Block ads", isOn: $blocksAds)

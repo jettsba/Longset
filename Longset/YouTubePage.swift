@@ -28,6 +28,8 @@ final class YouTubePage: NSObject {
         case details(Details)
         case ended(id: String)
         case failed(String)
+        /// YouTube refuses to play this one.
+        case unavailable(String)
     }
 
     // Safari's own. Without "Version/x Safari/x" YouTube serves a cut-down page.
@@ -145,7 +147,7 @@ extension YouTubePage: WKScriptMessageHandler {
         case "ended":
             onEvent?(.ended(id: text("id")))
         case "error":
-            onEvent?(.failed(text("reason")))
+            onEvent?(.unavailable(text("reason")))
         default:
             break
         }

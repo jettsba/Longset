@@ -27,6 +27,8 @@ final class Player {
     /// The page has shown at least one frame of this video.
     private(set) var hasPicture = false
     private(set) var sleepTimer: SleepTimer?
+    /// Similar videos, the first one goes on after this. Nil until YouTube has answered.
+    private(set) var upNext: [Video]?
 
     /// The card is stretched past what 720p fills.
     @ObservationIgnored var showsLargePicture = false {
@@ -41,6 +43,7 @@ final class Player {
     }
 
     let library = Library()
+    let forYou = ForYou()
     @ObservationIgnored let page = YouTubePage()
     @ObservationIgnored private var nowPlaying: NowPlaying!
     @ObservationIgnored private var published: (info: NowPlaying.Info, playing: Bool, position: Double, at: Date)?
@@ -55,6 +58,10 @@ final class Player {
     @ObservationIgnored private var activity: NSObjectProtocol?
     @ObservationIgnored private var artworkTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    @ObservationIgnored private var relatedTask: Task<Void, Never>?
+    @ObservationIgnored private var related: [Video] = []
+    /// To try instead when the video that went on by itself does not play.
+    @ObservationIgnored private var spares: [Video] = []
 
     init() {
         volume = UserDefaults.standard.double(forKey: Preference.volume)
@@ -94,6 +101,7 @@ final class Player {
 
     func start(_ video: Video, at time: Double? = nil) {
         saveProgress(force: true)
+        spares = []
         let known = library[video.id] ?? video
         show(known)
         let resumes = UserDefaults.standard.bool(forKey: Preference.resume)
@@ -135,7 +143,11 @@ final class Player {
     func next() {
         guard hasTracks else { return skip(by: Self.skipForward) }
         let upcoming = chapters.first { $0.start > time + 0.5 }
-        if let upcoming { seek(to: upcoming.start) }
+        if let upcoming {
+            seek(to: upcoming.start)
+        } else if isEndless, let video = upNext?.first {
+            start(video)
+        }
     }
 
     /// Back to the start of the track, or to the one before when already there.
@@ -188,8 +200,10 @@ final class Player {
     private var isFailed: Bool { if case .failed = status { true } else { false } }
 
     private func show(_ video: Video) {
-        if self.video?.id != video.id { artwork = nil }
+        let isNew = self.video?.id != video.id
+        if isNew { artwork = nil }
         self.video = video
+        if isNew { findRelated() }
         time = 0
         isAd = false
         isLive = false
@@ -204,6 +218,30 @@ final class Player {
             self.nowPlaying.setArtwork(artwork?.square)
             self.publish(force: true)
         }
+    }
+
+    private func findRelated() {
+        guard let id = video?.id else { return }
+        related = []
+        upNext = nil
+        relatedTask?.cancel()
+        relatedTask = Task { [weak self] in
+            while !Task.isCancelled {
+                if let found = try? await Catalog.related(to: id) {
+                    guard let self, !Task.isCancelled else { return }
+                    self.related = found
+                    self.pickNext()
+                    return
+                }
+                // Offline, perhaps. The mix is long, there is time.
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    private func pickNext() {
+        guard let video else { return }
+        upNext = Suggestions.upNext(after: video, from: related, history: library.videos)
     }
 
     private func load(at time: Double) {
@@ -230,7 +268,12 @@ final class Player {
         case .details: break
         case .ended(let id) where id == video.id: finish()
         case .ended: break
-        case .failed(let reason):
+        case .unavailable where !spares.isEmpty:
+            let rest = Array(spares.dropFirst())
+            library.remove(video)
+            start(spares[0], at: 0)
+            spares = rest
+        case .failed(let reason), .unavailable(let reason):
             status = .failed(reason)
             publish()
         }
@@ -294,10 +337,18 @@ final class Player {
         detailed = true
         self.video = video
         library.update(video)
+        // The length may not have been known before.
+        if upNext != nil { pickNext() }
         publish()
     }
 
+    private var isEndless: Bool { UserDefaults.standard.bool(forKey: Preference.endless) }
+
     private func finish() {
+        if case .endOfTrack = sleepTimer {
+            cancelSleep()
+            return stop()
+        }
         if UserDefaults.standard.bool(forKey: Preference.repeats) {
             if loadedID == nil { return load(at: 0) }
             time = 0
@@ -305,14 +356,28 @@ final class Player {
             page.play()
             return
         }
+        guard isEndless, let next = upNext?.first else { return stop() }
+        markFinished()
+        let rest = upNext?.dropFirst().prefix(2) ?? []
+        start(next, at: 0)
+        spares = Array(rest)
+    }
+
+    private func markFinished() {
+        configured = false
+        video?.position = 0
+        video?.finished = true
+        if let video { library.update(video) }
+    }
+
+    private func stop() {
+        markFinished()
         status = .paused
         time = 0
         loadedID = nil
         hasPicture = false
         // Leaves YouTube no page to start its next video from.
         page.unload()
-        video?.position = 0
-        if let video { library.update(video) }
         publish()
     }
 

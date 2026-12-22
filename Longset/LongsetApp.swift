@@ -20,6 +20,7 @@ struct PlayerCommands: Commands {
     @AppStorage(Preference.style) private var style = CardStyle.video
     @AppStorage(Preference.floating) private var floating = false
     @AppStorage(Preference.repeats) private var repeats = false
+    @AppStorage(Preference.endless) private var endless = true
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -40,6 +41,10 @@ struct PlayerCommands: Commands {
             Divider()
             Toggle("Repeat", isOn: $repeats)
                 .keyboardShortcut("r")
+            Toggle("Endless Playback", isOn: $endless)
+            Button("Up Next") { delegate.showUpNext() }
+                .keyboardShortcut("u", modifiers: [.command, .option])
+                .disabled(player.video == nil)
             SleepMenu(player: player)
         }
         CommandGroup(before: .toolbar) {

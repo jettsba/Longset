@@ -47,6 +47,7 @@ struct PlayerView: View {
                         switch panel {
                         case .library: LibraryView()
                         case .tracks: TracksView()
+                        case .upNext: UpNextView()
                         }
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -102,8 +103,9 @@ private struct TowerControls: View {
             Scrubber().padding(.top, 12)
             Transport().padding(.top, 6)
             if showsVolume { VolumeRow().padding(.top, 14) }
+            UpNextLine().padding(.top, showsVolume ? 8 : 2)
         }
-        .padding(.bottom, showsVolume ? 24 : 14)
+        .padding(.bottom, 4)
         .frame(maxWidth: 560)
     }
 }
@@ -119,8 +121,10 @@ private struct StageControls: View {
             Transport().padding(.top, 8)
             if showsVolume { VolumeRow().padding(.top, 14) }
             Spacer(minLength: 0)
+            UpNextLine()
         }
         .padding(.top, 14)
+        .padding(.bottom, 4)
         .frame(maxWidth: 520)
     }
 }
@@ -262,12 +266,16 @@ struct PlayerMenu: View {
     @Environment(\.openSettings) private var openSettings
     @AppStorage(Preference.style) private var style = CardStyle.video
     @AppStorage(Preference.repeats) private var repeats = false
+    @AppStorage(Preference.endless) private var endless = true
     @AppStorage(Preference.floating) private var floating = false
 
     var body: some View {
         Button("Find a Mix…") { withAnimation(.panel) { screen.panel = .library } }
         if player.hasTracks {
             Button("Tracklist") { withAnimation(.panel) { screen.panel = .tracks } }
+        }
+        if player.video != nil {
+            Button("Up Next") { withAnimation(.panel) { screen.panel = .upNext } }
         }
         Divider()
         Picker("Card", selection: $style) {
@@ -276,6 +284,7 @@ struct PlayerMenu: View {
         SizeMenu(screen: screen)
         Toggle("Keep on Top", isOn: $floating)
         Toggle("Repeat", isOn: $repeats)
+        Toggle("Endless Playback", isOn: $endless)
         SleepMenu(player: player)
         if let video = player.video {
             Divider()
