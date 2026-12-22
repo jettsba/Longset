@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var screen = PlayerScreen()
     private(set) lazy var hotkeys = Hotkeys()
     private var window: NSWindow?
+    private var isLeaving = false
     private var observer: NSObjectProtocol?
     private var occlusion: NSObjectProtocol?
 
@@ -38,6 +39,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         window?.makeKeyAndOrderFront(nil)
         return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !isLeaving else { return .terminateLater }
+        isLeaving = true
+        player.saveProgress(force: true)
+        window?.orderOut(nil)
+        Task {
+            await player.fadeOut()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {

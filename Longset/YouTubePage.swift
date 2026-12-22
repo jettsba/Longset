@@ -104,6 +104,7 @@ final class YouTubePage: NSObject {
     }
     func seek(to time: Double) { run("seek(\(time))") }
     func setVolume(_ volume: Double) { run("volume(\(Int((volume * 100).rounded())))") }
+    func fade(to level: Double) { run("fade(\(level))") }
     func setQuality(_ level: String) { run("quality('\(level)')") }
 
     private func run(_ call: String) {

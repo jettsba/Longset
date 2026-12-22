@@ -70,6 +70,8 @@
     });
   };
 
+  let loudness;
+
   const bind = () => {
     const video = media();
     if (!video || video === bound) return;
@@ -103,6 +105,13 @@
     volume: (value) => {
       player()?.unMute?.();
       player()?.setVolume?.(value);
+    },
+    // On the element itself, YouTube would remember its own volume for the next time.
+    fade: (level) => {
+      const video = media();
+      if (!video) return;
+      loudness ??= video.volume;
+      video.volume = loudness * level;
     },
     quality: (level) => player()?.setPlaybackQualityRange?.(level, level),
   };

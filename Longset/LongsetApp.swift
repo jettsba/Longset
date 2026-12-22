@@ -10,6 +10,9 @@ struct LongsetApp: App {
                 .environment(delegate.player)
         }
         .commands { PlayerCommands(delegate: delegate) }
+        // The player is not a scene, so SwiftUI would open the settings on launch instead.
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         Window("Keyboard Shortcuts", id: HotkeysView.window) {
             HotkeysView()

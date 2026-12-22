@@ -165,6 +165,22 @@ final class Player {
         publish()
     }
 
+    /// The sound lives in a process of its own. Left alone with a playing video it crackles for up to a second
+    /// after the app is gone, so it has to let go of the speakers first. Never waits for the page, it may be stuck.
+    func fadeOut() async {
+        guard loadedID != nil, status != .paused else { return }
+        let steps = 40
+        for step in (0..<steps).reversed() {
+            // Small steps, bigger ones are heard as clicks.
+            page.fade(to: pow(Double(step) / Double(steps), 2))
+            try? await Task.sleep(for: .milliseconds(6))
+        }
+        page.pause()
+        try? await Task.sleep(for: .milliseconds(100))
+        page.unload()
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
     func seek(to target: Double) {
         guard video != nil, !isAd else { return }
         let target = min(max(target, 0), max(duration - 1, 0))
