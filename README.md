@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.svg" width="128" alt="">
+
 # Longset
 
 Desktop mini player for YouTube mixes
