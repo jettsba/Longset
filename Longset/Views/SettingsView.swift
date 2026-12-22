@@ -9,6 +9,8 @@ struct SettingsView: View {
     @AppStorage(Preference.resume) private var resume = true
     @AppStorage(Preference.endless) private var endless = true
     @AppStorage(Preference.blocksAds) private var blocksAds = true
+    @Environment(\.openWindow) private var openWindow
+    @State private var showsHidden = false
 
     var body: some View {
         Form {
@@ -32,22 +34,76 @@ struct SettingsView: View {
                 Toggle("Continue long videos where you left off", isOn: $resume)
                 Toggle(isOn: $endless) {
                     Text("Endless playback")
-                    Text("When a video ends, a similar one starts.")
+                    Text("When the video and the queue end, a similar one starts.")
+                }
+                LabeledContent("Not suggested") {
+                    Button("Show…") { showsHidden = true }.disabled(player.hidden.isEmpty)
                 }
                 Toggle("Block ads", isOn: $blocksAds)
                     .onChange(of: blocksAds) { player.applyAdBlocking() }
+            }
+            Section {
+                LabeledContent("Keyboard shortcuts") {
+                    Button("Customize…") { openWindow(id: HotkeysView.window) }
+                }
             }
         }
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
         .background(FocusReset())
+        .sheet(isPresented: $showsHidden) { HiddenView() }
+    }
+}
+
+/// Videos and channels kept out of the suggestions, with a way back for each.
+private struct HiddenView: View {
+    @Environment(Player.self) private var player
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                if !player.hidden.channels.isEmpty {
+                    Section("Channels") {
+                        ForEach(player.hidden.channels, id: \.self) { channel in
+                            row(channel) { player.toggleHidden(channel: channel) }
+                        }
+                    }
+                }
+                if !player.hidden.videos.isEmpty {
+                    Section("Videos") {
+                        ForEach(player.hidden.videos) { video in
+                            row(video.title) { player.toggleHidden(video) }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 380, height: 360)
+        .background(FocusReset())
+        .onChange(of: player.hidden.isEmpty) { if player.hidden.isEmpty { dismiss() } }
+    }
+
+    private func row(_ title: String, bringBack: @escaping () -> Void) -> some View {
+        LabeledContent {
+            Button("Suggest Again", action: bringBack)
+        } label: {
+            Text(title).lineLimit(1)
+        }
     }
 }
 
 /// With keyboard navigation on, macOS opens a window with its first control focused.
 /// Here nothing is until Tab is pressed.
-private struct FocusReset: NSViewRepresentable {
+struct FocusReset: NSViewRepresentable {
     final class Probe: NSView {
         private var observers: [NSObjectProtocol] = []
         private var isFresh = true
@@ -58,6 +114,8 @@ private struct FocusReset: NSViewRepresentable {
             observers = []
             guard let window else { return }
             isFresh = true
+            // Left open on another desktop, it comes to the user and does not take them there.
+            if !window.isSheet { window.collectionBehavior.insert(.moveToActiveSpace) }
             observe(NSWindow.didBecomeKeyNotification, of: window) { $0.clear() }
             observe(NSWindow.willCloseNotification, of: window) { $0.isFresh = true }
             if window.isKeyWindow { clear() }

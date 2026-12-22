@@ -37,6 +37,8 @@ final class YouTubePage: NSObject {
 
     let view: WKWebView
     var onEvent: ((Event) -> Void)?
+    private var isHushed = false
+    private var hushedAt = Date.distantPast
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -66,7 +68,7 @@ final class YouTubePage: NSObject {
         let controller = view.configuration.userContentController
         controller.removeAllUserScripts()
         let blocksAds = UserDefaults.standard.bool(forKey: Preference.blocksAds)
-        for source in (blocksAds ? [Self.adBlocker] : []) + [Self.bridge] {
+        for source in (blocksAds ? [Self.adBlocker] : []) + [Self.nowPlaying, Self.bridge] {
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
     }
@@ -76,6 +78,7 @@ final class YouTubePage: NSObject {
         parts.queryItems = [URLQueryItem(name: "v", value: id)]
         if time >= 1 { parts.queryItems?.append(URLQueryItem(name: "t", value: "\(Int(time))s")) }
         let request = URLRequest(url: parts.url!)
+        isHushed = false
         Task {
             await declineCookies()
             view.load(request)
@@ -89,6 +92,16 @@ final class YouTubePage: NSObject {
 
     func play() { run("play()") }
     func pause() { run("pause()") }
+
+    /// See nowplaying.js. The sound starts and stops on its own too, so this follows what the
+    /// page reports. Repeated, because YouTube may touch its video again at any time.
+    private func hush(_ state: State) {
+        let isPlaying = !state.paused
+        guard isPlaying != isHushed || (isPlaying && Date.now.timeIntervalSince(hushedAt) > 2) else { return }
+        isHushed = isPlaying
+        hushedAt = .now
+        view.evaluateJavaScript("window.longsetHush?.(\(isPlaying)); 0")
+    }
     func seek(to time: Double) { run("seek(\(time))") }
     func setVolume(_ volume: Double) { run("volume(\(Int((volume * 100).rounded())))") }
     func setQuality(_ level: String) { run("quality('\(level)')") }
@@ -119,6 +132,7 @@ final class YouTubePage: NSObject {
 
     private static let bridge = read("bridge", "js").replacingOccurrences(of: "/*CSS*/", with: read("bridge", "css"))
     private static let adBlocker = read("adblock", "js")
+    private static let nowPlaying = read("nowplaying", "js")
 
     private static func read(_ name: String, _ type: String) -> String {
         Bundle.main.url(forResource: name, withExtension: type).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
@@ -134,8 +148,10 @@ extension YouTubePage: WKScriptMessageHandler {
 
         switch text("type") {
         case "state":
-            onEvent?(.state(State(id: text("id"), ad: flag("ad"), time: number("time"), duration: number("duration"),
-                                  paused: flag("paused"), stalled: flag("stalled"))))
+            let state = State(id: text("id"), ad: flag("ad"), time: number("time"), duration: number("duration"),
+                              paused: flag("paused"), stalled: flag("stalled"))
+            hush(state)
+            onEvent?(.state(state))
         case "details":
             let chapters = (body["chapters"] as? [[String: Any]] ?? []).compactMap { item -> Chapter? in
                 guard let title = item["title"] as? String, let start = item["start"] as? NSNumber else { return nil }

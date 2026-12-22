@@ -9,12 +9,13 @@ struct LibraryView: View {
     @State private var results: [Video] = []
     @State private var phase = Phase.recent
     /// The history comes first every time.
-    @State private var showsForYou = false
+    @State private var tab = Tab.history
     /// More results where these came from.
     @State private var next: String?
     @State private var isLoadingMore = false
     @FocusState private var isFocused: Bool
 
+    private enum Tab { case history, favorites, forYou }
     private enum Phase { case recent, searching, results, failed }
     private let ideas = ["deep house vinyl", "lock in playlist", "minimal techno set", "ambient mix", "liquid dnb", "jazz kissa"]
 
@@ -55,14 +56,14 @@ struct LibraryView: View {
 
     @ViewBuilder private var content: some View {
         switch phase {
-        case .recent where player.library.videos.isEmpty: welcome
-        case .recent: history
+        case .recent where player.library.videos.isEmpty && player.favorites.videos.isEmpty: welcome
+        case .recent: tabs
         case .searching where results.isEmpty: ProgressView().frame(maxHeight: .infinity)
         case .searching, .results:
             if results.isEmpty {
                 ContentUnavailableView.search(text: query).frame(maxHeight: .infinity)
             } else {
-                list(results, isHistory: false)
+                list(results, .found)
             }
         case .failed:
             offline { Task { await search() } }
@@ -96,33 +97,48 @@ struct LibraryView: View {
         .frame(maxHeight: .infinity)
     }
 
-    private var history: some View {
+    private var tabs: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Chip(title: "History", isOn: !showsForYou) { showsForYou = false }
-                Chip(title: "For You", isOn: showsForYou) { showsForYou = true }
+                Chip(title: "History", isOn: tab == .history) { tab = .history }
+                Chip(title: "Favorites", isOn: tab == .favorites) { tab = .favorites }
+                Chip(title: "For You", isOn: tab == .forYou) { tab = .forYou }
                 Spacer()
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
-            if showsForYou {
-                forYou.task { await player.forYou.refresh(from: player.library.videos) }
-            } else {
-                list(player.library.videos, isHistory: true)
+            switch tab {
+            case .history: list(player.library.videos, .history)
+            case .favorites: favorites
+            case .forYou: forYou.task { await refreshForYou() }
             }
         }
     }
 
-    /// Picked by what the history has, on this Mac.
+    @ViewBuilder private var favorites: some View {
+        if player.favorites.videos.isEmpty {
+            ContentUnavailableView("No Favorites", systemImage: "star", description: Text("Click the star in the player to keep a mix here."))
+                .frame(maxHeight: .infinity)
+        } else {
+            // The history knows where each was left.
+            list(player.favorites.videos.map { player.library[$0.id] ?? $0 }, .favorites)
+        }
+    }
+
+    private func refreshForYou() async {
+        await player.forYou.refresh(history: player.library.videos, favorites: player.favorites.videos, hidden: player.hidden)
+    }
+
+    /// Picked by what the history and the favorites have, on this Mac.
     @ViewBuilder private var forYou: some View {
         switch player.forYou.phase {
         case .loading: ProgressView().frame(maxHeight: .infinity)
         case .ready where player.forYou.videos.isEmpty:
             ContentUnavailableView("Nothing Yet", systemImage: "opticaldisc", description: Text("Listen to a few mixes, similar ones will appear here."))
                 .frame(maxHeight: .infinity)
-        case .ready: list(player.forYou.videos, isHistory: false)
+        case .ready: list(player.forYou.videos.filter { !player.hidden.covers($0) }, .found)
         case .failed:
-            offline { Task { await player.forYou.refresh(from: player.library.videos) } }
+            offline { Task { await refreshForYou() } }
         }
     }
 
@@ -137,11 +153,11 @@ struct LibraryView: View {
         .frame(maxHeight: .infinity)
     }
 
-    private func list(_ videos: [Video], isHistory: Bool) -> some View {
+    private func list(_ videos: [Video], _ place: VideoRow.Place) -> some View {
         ScrollView {
             LazyVStack(spacing: 2) {
                 ForEach(videos) { video in
-                    VideoRow(video: video, isHistory: isHistory) { choose(video) }
+                    VideoRow(video: video, place: place) { choose(video) }
                 }
                 if phase == .results, next != nil { moreButton }
             }

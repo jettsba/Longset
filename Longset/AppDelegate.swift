@@ -1,11 +1,14 @@
+import Carbon.HIToolbox
 import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var player = Player()
     private(set) lazy var screen = PlayerScreen()
+    private(set) lazy var hotkeys = Hotkeys()
     private var window: NSWindow?
     private var observer: NSObjectProtocol?
+    private var occlusion: NSObjectProtocol?
 
     override init() {
         Preference.register()
@@ -14,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         makeWindow()
+        hotkeys.perform = { [weak self] in self?.perform($0) }
+        player.onProblem = { [weak self] in self?.report($0, $1) }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             return self.handle(event) ? nil : event
@@ -73,6 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.setFrameAutosaveName("Player")
         self.window = window
 
+        occlusion = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window = self.window else { return }
+                self.screen.isInSight = window.occlusionState.contains(.visible)
+            }
+        }
         screen.resize = { [weak self] in self?.resize(to: $0) }
         screen.onChange = { [weak self] in self?.updateButtons() }
         screen.onPanel = { [weak self] in self?.makeRoom(for: $0) }
@@ -145,18 +156,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Actions
 
-    func showLibrary() {
-        window?.makeKeyAndOrderFront(nil)
-        withAnimation(.panel) { screen.panel = .library }
+    /// What the keys and the menus do.
+    func perform(_ hotkey: Hotkey) {
+        let defaults = UserDefaults.standard
+        let toggle = { (key: String) in defaults.set(!defaults.bool(forKey: key), forKey: key) }
+        switch hotkey {
+        case .playPause, .globalPlayPause: player.toggle()
+        case .next, .globalNext: player.next()
+        case .previous, .globalPrevious: player.previous()
+        case .nextVideo: player.nextVideo()
+        case .forward: player.skip(by: 10)
+        case .back: player.skip(by: -10)
+        case .volumeUp: player.volume = min(1, player.volume + 0.05)
+        case .volumeDown: player.volume = max(0, player.volume - 0.05)
+        case .favorite, .globalFavorite: player.toggleFavorite()
+        case .repeats: toggle(Preference.repeats)
+        case .endless: toggle(Preference.endless)
+        case .find: show(.library)
+        case .openLink, .globalOpenLink: if !open(clipboard) { NSSound.beep() }
+        case .queueLink: if !player.enqueue(link: clipboard) { NSSound.beep() }
+        case .tracklist: if player.hasTracks { show(.tracks) }
+        case .upNext: if player.video != nil { show(.upNext) }
+        case .video, .cover, .vinyl: defaults.set(hotkey.rawValue, forKey: Preference.style)
+        case .player: screen.resize?(PlayerLayout.towerSize(style: Preference.card.style, shape: Preference.card.shape))
+        case .tile: screen.resize?(PlayerLayout.tileSize)
+        case .strip: screen.resize?(PlayerLayout.stripSize)
+        case .keepOnTop: toggle(Preference.floating)
+        case .globalShow: showOrHide()
+        }
     }
 
-    func showUpNext() {
+    private var clipboard: String { NSPasteboard.general.string(forType: .string) ?? "" }
+
+    private func show(_ panel: PlayerScreen.Panel) {
         window?.makeKeyAndOrderFront(nil)
-        withAnimation(.panel) { screen.panel = .upNext }
+        withAnimation(.panel) { screen.panel = panel }
     }
 
-    func openClipboard() {
-        if let text = NSPasteboard.general.string(forType: .string) { open(text) }
+    private func showOrHide() {
+        guard let window else { return }
+        let isInSight = window.isVisible && !NSApp.isHidden && window.isOnActiveSpace && (NSApp.isActive || window.level == .floating)
+        if isInSight { return NSApp.hide(nil) }
+        // To where the user is, not the other way round.
+        window.collectionBehavior.insert(.moveToActiveSpace)
+        NSApp.unhide(nil)
+        // The polite activate() waits for the app in front to give way, which it does not know to do.
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        // The move happens once the app is active, not right away.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { window.collectionBehavior.remove(.moveToActiveSpace) }
+    }
+
+    private func report(_ title: LocalizedStringResource, _ text: LocalizedStringResource) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: title)
+        alert.informativeText = String(localized: text)
+        if let window, window.isVisible { alert.beginSheetModal(for: window) } else { alert.runModal() }
     }
 
     @discardableResult
@@ -198,18 +254,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Bare keys, by position, so that they work in any keyboard layout.
+    /// While text is being typed only the menus listen.
     private func handle(_ event: NSEvent) -> Bool {
         guard event.window === window, !(window?.firstResponder is NSText) else { return false }
-        switch (event.keyCode, event.modifierFlags.intersection([.command, .option, .control, .shift])) {
-        case (49, []): player.toggle()
-        case (123, []): player.skip(by: -10)
-        case (124, []): player.skip(by: 10)
-        case (125, []): player.volume = max(0, player.volume - 0.05)
-        case (126, []): player.volume = min(1, player.volume + 0.05)
-        case (53, []) where screen.panel != nil: withAnimation(.panel) { screen.panel = nil }
-        case (9, .command): return open(NSPasteboard.general.string(forType: .string) ?? "")
-        default: return false
+        let shortcut = Shortcut(event)
+        if shortcut == Shortcut(kVK_Escape), screen.panel != nil {
+            withAnimation(.panel) { screen.panel = nil }
+        } else if shortcut == Shortcut(kVK_ANSI_V, .command) {
+            return open(clipboard)
+        } else if let hotkey = hotkeys.hotkey(for: shortcut) {
+            perform(hotkey)
+        } else {
+            return false
         }
         return true
     }
@@ -229,6 +285,9 @@ final class PlayerScreen {
     }
     var isHovered = false { didSet { if isHovered != oldValue { onChange?() } } }
     var form = PlayerLayout.Form.tower { didSet { if form != oldValue { onChange?() } } }
+
+    /// Hidden or covered, the window has no one to move anything for.
+    var isInSight = true
 
     /// Nothing above to scroll to, so a swipe down puts the list away.
     @ObservationIgnored var isListAtTop = true

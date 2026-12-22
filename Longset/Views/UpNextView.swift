@@ -30,12 +30,16 @@ struct UpNextLine: View {
     }
 
     private var label: Text {
-        if endless, !repeats, let next = player.upNext?.first { Text("Up Next: \(next.title)") } else { Text("Similar") }
+        if !repeats, let next = player.queue.first ?? (endless ? player.upNext?.first : nil) {
+            Text("Up Next: \(next.title)")
+        } else {
+            Text("Similar")
+        }
     }
 }
 
-/// Videos similar to the one that is on. In endless playback the first one follows it,
-/// and then has a list of its own.
+/// The queue, and under it videos similar to the one that is on. When the queue is over,
+/// in endless playback the first similar one follows, and then has a list of its own.
 struct UpNextView: View {
     @Environment(Player.self) private var player
     @Environment(PlayerScreen.self) private var screen
@@ -58,7 +62,10 @@ struct UpNextView: View {
                 .accessibilityLabel("Endless Playback")
                 .accessibilityAddTraits(endless ? .isSelected : [])
             }
-            if let videos = player.upNext {
+            if !player.queue.isEmpty {
+                // Nothing twice: the rows are told apart by the video.
+                list((player.upNext ?? []).filter { !player.isQueued($0) })
+            } else if let videos = player.upNext {
                 if videos.isEmpty {
                     ContentUnavailableView("Nothing Similar", systemImage: "opticaldisc").frame(maxHeight: .infinity)
                 } else {
@@ -75,7 +82,21 @@ struct UpNextView: View {
     private func list(_ videos: [Video]) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-                if endless, !repeats {
+                if !player.queue.isEmpty {
+                    HStack {
+                        header("Queue")
+                        Spacer()
+                        Button("Clear") { player.clearQueue() }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.top, 6)
+                    }
+                    ForEach(player.queue) { row($0, .queue) }
+                    if !videos.isEmpty { header("Similar") }
+                    ForEach(videos) { row($0) }
+                } else if endless, !repeats {
                     header("Plays Next")
                     row(videos[0])
                     if videos.count > 1 { header("Similar") }
@@ -102,8 +123,8 @@ struct UpNextView: View {
             .padding(.bottom, 2)
     }
 
-    private func row(_ video: Video) -> some View {
-        VideoRow(video: video) {
+    private func row(_ video: Video, _ place: VideoRow.Place = .found) -> some View {
+        VideoRow(video: video, place: place) {
             player.start(video)
             withAnimation(.panel) { screen.panel = nil }
         }

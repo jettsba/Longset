@@ -10,12 +10,24 @@ struct LongsetApp: App {
                 .environment(delegate.player)
         }
         .commands { PlayerCommands(delegate: delegate) }
+
+        Window("Keyboard Shortcuts", id: HotkeysView.window) {
+            HotkeysView()
+                .environment(delegate.hotkeys)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        // Links are for the player, not a reason to open this.
+        .handlesExternalEvents(matching: [])
+        .commandsRemoved()
     }
 }
 
 struct PlayerCommands: Commands {
     let delegate: AppDelegate
     private var player: Player { delegate.player }
+    private var hotkeys: Hotkeys { delegate.hotkeys }
 
     @AppStorage(Preference.style) private var style = CardStyle.video
     @AppStorage(Preference.floating) private var floating = false
@@ -27,40 +39,49 @@ struct PlayerCommands: Commands {
             Button("About Longset") { showAbout() }
         }
         CommandGroup(replacing: .newItem) {
-            Button("Find a Mix…") { delegate.showLibrary() }
-                .keyboardShortcut("f")
-            Button("Open Link from Clipboard") { delegate.openClipboard() }
-                .keyboardShortcut("v", modifiers: [.command, .shift])
+            button("Find a Mix…", .find)
+            button("Open Link from Clipboard", .openLink)
+            button("Add Link from Clipboard to Queue", .queueLink)
         }
         CommandMenu("Playback") {
-            Button(player.isPlaying ? "Pause" : "Play") { player.toggle() }
-            Button("Next") { player.next() }
-                .keyboardShortcut(.rightArrow)
-            Button("Previous") { player.previous() }
-                .keyboardShortcut(.leftArrow)
+            button(player.isPlaying ? "Pause" : "Play", .playPause)
+            button("Next", .next)
+            button("Previous", .previous)
+            button("Next Video", .nextVideo)
+                .disabled(player.following == nil)
+            Divider()
+            button(player.isFavorite ? "Remove from Favorites" : "Add to Favorites", .favorite)
+                .disabled(player.video == nil)
             Divider()
             Toggle("Repeat", isOn: $repeats)
-                .keyboardShortcut("r")
+                .keyboardShortcut(hotkeys[.repeats]?.menu)
             Toggle("Endless Playback", isOn: $endless)
-            Button("Up Next") { delegate.showUpNext() }
-                .keyboardShortcut("u", modifiers: [.command, .option])
+                .keyboardShortcut(hotkeys[.endless]?.menu)
+            button("Tracklist", .tracklist)
+                .disabled(!player.hasTracks)
+            button("Up Next", .upNext)
                 .disabled(player.video == nil)
             SleepMenu(player: player)
         }
         CommandGroup(before: .toolbar) {
             Picker("Card", selection: $style) {
-                ForEach(Array(CardStyle.allCases.enumerated()), id: \.element) { index, style in
+                ForEach(CardStyle.allCases) { style in
                     Text(style.name).tag(style)
-                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                        .keyboardShortcut(hotkeys[style.hotkey]?.menu)
                 }
             }
             .pickerStyle(.inline)
-            SizeMenu(screen: delegate.screen)
+            SizeMenu(screen: delegate.screen, hotkeys: hotkeys)
             Toggle("Keep on Top", isOn: $floating)
-                .keyboardShortcut("t")
+                .keyboardShortcut(hotkeys[.keepOnTop]?.menu)
             Divider()
         }
         CommandGroup(replacing: .help) {}
+    }
+
+    private func button(_ title: LocalizedStringKey, _ hotkey: Hotkey) -> some View {
+        Button(title) { delegate.perform(hotkey) }
+            .keyboardShortcut(hotkeys[hotkey]?.menu)
     }
 
     private func showAbout() {

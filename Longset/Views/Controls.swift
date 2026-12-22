@@ -52,6 +52,7 @@ struct IconButton: View {
 struct Marquee: View {
     let text: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(PlayerScreen.self) private var screen
     @State private var textWidth = 0.0
     @State private var width = 0.0
     @State private var offset = 0.0
@@ -82,14 +83,16 @@ struct Marquee: View {
                         .frame(width: 20)
                 }
             }
-            .task(id: "\(text)\(scrolls)\(textWidth)") { await scroll() }
+            .task(id: "\(text)\(scrolls)\(textWidth)\(screen.isInSight)") { await scroll() }
             .accessibilityElement()
             .accessibilityLabel(text)
             .accessibilityAddTraits(.isStaticText)
     }
 
     private func scroll() async {
-        offset = 0
+        // With an animation of its own, or the one in progress would go on.
+        withAnimation(.linear(duration: 0)) { offset = 0 }
+        guard screen.isInSight else { return }
         while scrolls, !Task.isCancelled {
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }

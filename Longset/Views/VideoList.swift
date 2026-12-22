@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct VideoRow: View {
+    /// The list the row is on.
+    enum Place { case history, favorites, queue, found }
+
     let video: Video
-    var isHistory = false
+    var place = Place.found
     let action: () -> Void
     @Environment(Player.self) private var player
     @State private var isHovered = false
@@ -15,7 +18,7 @@ struct VideoRow: View {
                 AsyncImage(url: video.smallThumbnail) { $0.resizable().scaledToFill() } placeholder: { Color.primary.opacity(0.08) }
                     .frame(width: 80, height: 45)
                     .overlay(alignment: .bottom) {
-                        if isHistory, video.resumePoint > 0 {
+                        if place == .history || place == .favorites, video.resumePoint > 0 {
                             Bar(value: video.position / video.duration, isActive: false)
                                 .frame(height: 3)
                                 .padding(4)
@@ -29,9 +32,13 @@ struct VideoRow: View {
                         .lineLimit(2)
                     HStack(spacing: 4) {
                         if isCurrent { Image(systemName: "speaker.wave.2.fill").font(.system(size: 9)) }
+                        if place != .queue, player.isQueued(video) {
+                            Image(systemName: "text.badge.checkmark").font(.system(size: 9)).accessibilityLabel("In the queue")
+                        }
                         Text(video.channel).lineLimit(1)
                         // A long channel name gives way to the numbers.
                         numbers.fixedSize()
+                        if isHovered { Spacer(minLength: 20) }
                     }
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -43,16 +50,44 @@ struct VideoRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .bottomTrailing) {
+            Menu { menu } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Circle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(HoverCircle())
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .padding(4)
+            .opacity(isHovered ? 1 : 0)
+            .accessibilityLabel("More")
+        }
         .onHover { isHovered = $0 }
         .draggable(video.url)
-        .contextMenu {
-            Button("Copy Link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(video.url.absoluteString, forType: .string)
-            }
-            if isHistory {
-                Button("Remove from Library", role: .destructive) { player.library.remove(video) }
-            }
+        .contextMenu { menu }
+    }
+
+    @ViewBuilder private var menu: some View {
+        if player.isQueued(video) {
+            Button("Remove from Queue") { player.dequeue(video) }
+        } else if !isCurrent {
+            Button("Add to Queue") { player.enqueue([video]) }
+        }
+        Button(player.favorites.contains(video) ? "Remove from Favorites" : "Add to Favorites") { player.favorites.toggle(video) }
+        if place == .history {
+            Button("Remove from History") { player.library.remove(video) }
+        }
+        if place == .found {
+            Divider()
+            HideMenu(video: video)
+        }
+        Divider()
+        Button("Copy Link") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(video.url.absoluteString, forType: .string)
         }
     }
 
@@ -62,7 +97,7 @@ struct VideoRow: View {
                 Text(verbatim: "·")
                 Text(video.duration.clock)
             }
-            if !isHistory, let views = video.views {
+            if place == .found, let views = video.views {
                 Text(verbatim: "·")
                 HStack(spacing: 2) {
                     Image(systemName: "play").font(.system(size: 8, weight: .semibold))
@@ -70,6 +105,22 @@ struct VideoRow: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(views) views")
+            }
+        }
+    }
+}
+
+/// Keeps a video or everything from its channel out of the suggestions. A check mark means it is out.
+struct HideMenu: View {
+    let video: Video
+    @Environment(Player.self) private var player
+
+    var body: some View {
+        Menu("Don't Suggest") {
+            Toggle("This Video", isOn: Binding { player.hidden.contains(video) } set: { _ in player.toggleHidden(video) })
+            if !video.channel.isEmpty {
+                Toggle("Channel \(Hidden.name(video.channel))", isOn: Binding { player.hidden.contains(channel: video.channel) }
+                    set: { _ in player.toggleHidden(channel: video.channel) })
             }
         }
     }

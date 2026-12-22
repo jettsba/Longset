@@ -74,3 +74,21 @@ struct VideoLink: Equatable {
         return value(match.1) * 3600 + value(match.2) * 60 + value(match.3)
     }
 }
+
+/// A playlist, on its own or around a video.
+struct PlaylistLink: Equatable {
+    var id: String
+
+    init?(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.contains(where: \.isWhitespace),
+              let parts = URLComponents(string: text.contains("://") ? text : "https://" + text),
+              let host = parts.host?.lowercased(),
+              parts.scheme == "longset" || host == "youtu.be" || host == "youtube.com" || host.hasSuffix(".youtube.com"),
+              let list = parts.queryItems?.first(where: { $0.name == "list" })?.value,
+              list.wholeMatch(of: /[A-Za-z0-9_-]{2,}/) != nil,
+              // Endless radios YouTube makes up around a video. Similar videos do the same here.
+              !list.hasPrefix("RD") else { return nil }
+        id = list
+    }
+}

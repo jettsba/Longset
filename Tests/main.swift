@@ -38,6 +38,18 @@ for text in ["deep house", "", "https://youtube.com.evil.com/watch?v=yfzDBgEpTQU
     check(VideoLink(text), nil)
 }
 
+check(PlaylistLink("https://www.youtube.com/playlist?list=PLSr_oFUba1jv")?.id, "PLSr_oFUba1jv")
+check(PlaylistLink("https://www.youtube.com/watch?v=yfzDBgEpTQU&list=PLSr_oFUba1jv&index=3")?.id, "PLSr_oFUba1jv")
+check(PlaylistLink("longset://playlist?list=PLSr_oFUba1jv")?.id, "PLSr_oFUba1jv")
+for text in ["https://www.youtube.com/watch?v=yfzDBgEpTQU", "https://www.youtube.com/watch?v=yfzDBgEpTQU&list=RDyfzDBgEpTQU&start_radio=1",
+             "https://evil.com/playlist?list=PLSr_oFUba1jv", "https://www.youtube.com/playlist?list=", "deep house"] {
+    check(PlaylistLink(text), nil)
+}
+let playlist = #"{"contents":[{"playlistVideoRenderer":{"videoId":"a","title":{"runs":[{"text":"A"}]},"shortBylineText":{"runs":[{"text":"C"}]},"lengthSeconds":"3921","isPlayable":true}},{"playlistVideoRenderer":{"videoId":"b","title":{"runs":[{"text":"[Private video]"}]},"isPlayable":false}},{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"more"}}}}]}"#
+let page = Catalog.parse(try! JSONSerialization.jsonObject(with: Data(playlist.utf8)))
+check(page.videos.map { "\($0.id) \($0.title) \($0.channel) \(Int($0.duration))" }, ["a A C 3921"])
+check(page.next, "more")
+
 // Counts and lengths the way YouTube writes them.
 check(["1.4M views", "117K", "1,234 views", "91", "1 view", "2.1B views", "No views", "3 weeks ago"].map(Catalog.count),
       [1_400_000, 117_000, 1234, 91, 1, 2_100_000_000, nil, nil])
@@ -61,6 +73,9 @@ check(next(mix("a"), []), [])
 
 // Listened to comes first, the rest only fills in.
 check(Suggestions.seeds(from: [mix("x"), mix("y", position: 900), mix("z")]).map(\.id), ["y", "x", "z"])
+// Favorites and history take turns, nothing twice.
+check(Suggestions.seeds(from: [mix("x"), mix("y", position: 900), mix("f", position: 900), mix("z", position: 900)], favorites: [mix("f"), mix("g"), mix("h")]).map(\.id),
+      ["f", "y", "g", "z", "h"])
 // Similar to two mixes beats first for one. Heard ones and clips are out, three of a channel at most.
 check(Suggestions.rank([[mix("a"), mix("b"), mix("old")], [mix("c"), mix("b"), mix("clip", minutes: 3)]], excluding: [mix("old")]).map(\.id), ["b", "a", "c"])
 check(Suggestions.rank([(1...5).map { mix("v\($0)", "One") } + [mix("w")]], excluding: []).map(\.id), ["v1", "v2", "v3", "w"])

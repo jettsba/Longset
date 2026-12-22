@@ -3,8 +3,7 @@ import MediaPlayer
 
 /// The app's own entry in Control Center, with the media keys that go with it.
 ///
-/// WebKit publishes one for the page too, but from a process every web view on
-/// the Mac shares, Safari included, so nothing can tell those apart.
+/// WebKit would publish one for the page too, nowplaying.js keeps it from doing that.
 @MainActor
 final class NowPlaying {
     enum Command {

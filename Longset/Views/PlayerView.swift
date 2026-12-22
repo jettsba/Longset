@@ -278,6 +278,9 @@ struct PlayerMenu: View {
         if player.video != nil {
             Button("Up Next") { withAnimation(.panel) { screen.panel = .upNext } }
         }
+        Button("Add Link from Clipboard to Queue") {
+            if !player.enqueue(link: NSPasteboard.general.string(forType: .string) ?? "") { NSSound.beep() }
+        }
         Divider()
         Picker("Card", selection: $style) {
             ForEach(CardStyle.allCases) { Text($0.name).tag($0) }
@@ -288,6 +291,8 @@ struct PlayerMenu: View {
         Toggle("Endless Playback", isOn: $endless)
         SleepMenu(player: player)
         if let video = player.video {
+            Divider()
+            HideMenu(video: video)
             Divider()
             Button("Copy Link at This Moment") {
                 NSPasteboard.general.clearContents()
@@ -308,15 +313,16 @@ struct PlayerMenu: View {
 
 struct SizeMenu: View {
     let screen: PlayerScreen
+    var hotkeys: Hotkeys?
 
     var body: some View {
         Menu("Size") {
             Button("Player") { screen.resize?(PlayerLayout.towerSize(style: Preference.card.style, shape: Preference.card.shape)) }
-                .keyboardShortcut("1", modifiers: [.command, .option])
+                .keyboardShortcut(hotkeys?[.player]?.menu)
             Button("Tile") { screen.resize?(PlayerLayout.tileSize) }
-                .keyboardShortcut("2", modifiers: [.command, .option])
+                .keyboardShortcut(hotkeys?[.tile]?.menu)
             Button("Strip") { screen.resize?(PlayerLayout.stripSize) }
-                .keyboardShortcut("3", modifiers: [.command, .option])
+                .keyboardShortcut(hotkeys?[.strip]?.menu)
         }
     }
 }
@@ -355,11 +361,20 @@ private struct TitleRow: View {
                     .font(.system(size: isCompact ? 11 : 13))
                     .foregroundStyle(isFailed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
-            if player.hasTracks, !isCompact {
-                IconButton("list.bullet", "Tracklist") {
-                    withAnimation(.panel) { screen.panel = .tracks }
+            if !isCompact, player.video?.title.isEmpty == false {
+                HStack(spacing: 6) {
+                    IconButton(player.isFavorite ? "star.fill" : "star", player.isFavorite ? "Remove from Favorites" : "Add to Favorites") {
+                        player.toggleFavorite()
+                    }
+                    .contentTransition(.symbolEffect(.replace))
+                    .background(.primary.opacity(0.08), in: .circle)
+                    if player.hasTracks {
+                        IconButton("list.bullet", "Tracklist") {
+                            withAnimation(.panel) { screen.panel = .tracks }
+                        }
+                        .background(.primary.opacity(0.08), in: .circle)
+                    }
                 }
-                .background(.primary.opacity(0.08), in: .circle)
             }
         }
         .frame(height: isCompact ? 32 : 40)

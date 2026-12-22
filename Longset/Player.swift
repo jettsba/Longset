@@ -31,6 +31,10 @@ final class Player {
     private(set) var sleepTimer: SleepTimer?
     /// Similar videos, the first one goes on after this. Nil until YouTube has answered.
     private(set) var upNext: [Video]?
+    /// Picked by hand or from a playlist. Similar videos wait until it is over.
+    private(set) var queue: [Video] = [] {
+        didSet { if queue != oldValue { queueShelf.write(queue) } }
+    }
 
     /// The card is stretched past what 720p fills.
     @ObservationIgnored var showsLargePicture = false {
@@ -45,6 +49,8 @@ final class Player {
     }
 
     let library = Library()
+    let favorites = Favorites()
+    let hidden = Hidden()
     let forYou = ForYou()
     @ObservationIgnored let page = YouTubePage()
     @ObservationIgnored private var nowPlaying: NowPlaying!
@@ -62,11 +68,17 @@ final class Player {
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var relatedTask: Task<Void, Never>?
     @ObservationIgnored private var related: [Video] = []
-    /// To try instead when the video that went on by itself does not play.
+    /// To try instead when the video that went on by itself does not play, after the queue.
     @ObservationIgnored private var spares: [Video] = []
+    @ObservationIgnored private var wentOnByItself = false
+    @ObservationIgnored private let queueShelf = Shelf("queue")
+    @ObservationIgnored private var linkTask: Task<Void, Never>?
+    /// For what went wrong away from the player: a title and an explanation.
+    @ObservationIgnored var onProblem: ((LocalizedStringResource, LocalizedStringResource) -> Void)?
 
     init() {
         volume = UserDefaults.standard.double(forKey: Preference.volume)
+        queue = queueShelf.read() ?? []
         nowPlaying = NowPlaying { [weak self] in self?.perform($0) }
         page.onEvent = { [weak self] in self?.handle($0) }
         // The last video waits on the player, the page itself loads on the first play.
@@ -92,18 +104,41 @@ final class Player {
 
     // MARK: Playing
 
-    /// Opens a link. Returns false when the text is not one.
+    /// Opens a link to a video or a playlist. Returns false when the text is neither.
     @discardableResult
     func open(_ text: String) -> Bool {
-        guard let link = VideoLink(text) else { return false }
-        let known = library[link.id] ?? Video(id: link.id, title: "", channel: "")
-        start(known, at: link.time)
+        let link = VideoLink(text), playlist = PlaylistLink(text)
+        guard link != nil || playlist != nil else { return false }
+        linkTask?.cancel()
+        if let link { start(library[link.id] ?? Video(id: link.id, title: "", channel: ""), at: link.time) }
+        guard let playlist else { return true }
+        linkTask = Task { [weak self] in
+            let videos = try? await Catalog.playlist(playlist.id)
+            guard let self, !Task.isCancelled else { return }
+            if let link {
+                guard let videos, self.video?.id == link.id else { return }
+                self.enqueue(Self.rest(of: videos, after: link.id), first: true)
+            } else if let videos {
+                self.start(videos[0])
+                self.wentOnByItself = true
+                self.enqueue(Array(videos.dropFirst()), first: true)
+            } else {
+                self.onProblem?("Playlist Unavailable", "It may be private or deleted. Check your internet connection too.")
+            }
+        }
         return true
+    }
+
+    /// The part of a playlist that comes after this video.
+    private static func rest(of videos: [Video], after id: String) -> [Video] {
+        videos.firstIndex { $0.id == id }.map { Array(videos[($0 + 1)...]) } ?? videos
     }
 
     func start(_ video: Video, at time: Double? = nil) {
         saveProgress(force: true)
         spares = []
+        wentOnByItself = false
+        queue.removeAll { $0.id == video.id }
         let known = library[video.id] ?? video
         show(known)
         let resumes = UserDefaults.standard.bool(forKey: Preference.resume)
@@ -152,11 +187,7 @@ final class Player {
     func next() {
         guard hasTracks else { return skip(by: Self.skipForward) }
         let upcoming = chapters.first { $0.start > time + 0.5 }
-        if let upcoming {
-            seek(to: upcoming.start)
-        } else if isEndless, let video = upNext?.first {
-            start(video)
-        }
+        if let upcoming { seek(to: upcoming.start) } else { nextVideo() }
     }
 
     /// Back to the start of the track, or to the one before when already there.
@@ -165,6 +196,68 @@ final class Player {
         guard let index = chapterIndex else { return seek(to: 0) }
         let restarts = time - chapters[index].start > 4 || index == 0
         seek(to: chapters[restarts ? index : index - 1].start)
+    }
+
+    // MARK: Queue
+
+    /// Puts the videos at the end of the queue, or ahead of everything in it.
+    func enqueue(_ videos: [Video], first: Bool = false) {
+        let new = videos.filter { $0.id != video?.id }
+        let ids = Set(new.map(\.id))
+        let rest = queue.filter { !ids.contains($0.id) }
+        queue = first ? new + rest : rest + new
+    }
+
+    func dequeue(_ video: Video) { queue.removeAll { $0.id == video.id } }
+    func clearQueue() { queue = [] }
+    func isQueued(_ video: Video) -> Bool { queue.contains { $0.id == video.id } }
+
+    /// Queues what the link leads to. Returns false when the text is not a link.
+    func enqueue(link text: String) -> Bool {
+        let link = VideoLink(text), playlist = PlaylistLink(text)
+        guard link != nil || playlist != nil else { return false }
+        guard video != nil else { return open(text) }
+        Task { [weak self] in
+            if let playlist, let videos = try? await Catalog.playlist(playlist.id) {
+                self?.enqueue(link.map { link in videos.filter { $0.id == link.id } + Self.rest(of: videos, after: link.id) } ?? videos)
+            } else if let link, let video = try? await Catalog.about(link.id) {
+                self?.enqueue([video])
+            } else {
+                self?.onProblem?("Link Unavailable", "It may be private or deleted. Check your internet connection too.")
+            }
+        }
+        return true
+    }
+
+    /// What goes on after this video, if anything does.
+    var following: Video? { queue.first ?? (isEndless ? upNext?.first : nil) }
+
+    /// Leaves this video for the next one.
+    func nextVideo() {
+        guard let next = following else { return }
+        let similar = isEndless ? (upNext ?? []).filter { $0.id != next.id }.prefix(2) : []
+        start(next, at: queue.isEmpty ? 0 : nil)
+        spares = Array(similar)
+        wentOnByItself = true
+    }
+
+    var isFavorite: Bool { video.map(favorites.contains) ?? false }
+
+    func toggleFavorite() {
+        // Without a name it would be a blank line on the list.
+        if let video, !video.title.isEmpty { favorites.toggle(video) }
+    }
+
+    // MARK: Suggestions
+
+    func toggleHidden(_ video: Video) {
+        hidden.toggle(video)
+        if upNext != nil { pickNext() }
+    }
+
+    func toggleHidden(channel: String) {
+        hidden.toggle(channel: channel)
+        if upNext != nil { pickNext() }
     }
 
     // MARK: Sleep timer
@@ -251,7 +344,7 @@ final class Player {
 
     private func pickNext() {
         guard let video else { return }
-        upNext = Suggestions.upNext(after: video, from: related, history: library.videos)
+        upNext = Suggestions.upNext(after: video, from: related.filter { !hidden.covers($0) }, history: library.videos)
     }
 
     private func load(at time: Double) {
@@ -278,11 +371,12 @@ final class Player {
         case .details: break
         case .ended(let id) where id == video.id: finish()
         case .ended: break
-        case .unavailable where !spares.isEmpty:
-            let rest = Array(spares.dropFirst())
+        case .unavailable where wentOnByItself && !(queue.isEmpty && spares.isEmpty):
             library.remove(video)
-            start(spares[0], at: 0)
+            var rest = spares
+            start(queue.first ?? rest.removeFirst())
             spares = rest
+            wentOnByItself = true
         case .failed(let reason), .unavailable(let reason):
             status = .failed(reason)
             publish()
@@ -366,11 +460,9 @@ final class Player {
             page.play()
             return
         }
-        guard isEndless, let next = upNext?.first else { return stop() }
+        guard following != nil else { return stop() }
         markFinished()
-        let rest = upNext?.dropFirst().prefix(2) ?? []
-        start(next, at: 0)
-        spares = Array(rest)
+        nextVideo()
     }
 
     private func markFinished() {

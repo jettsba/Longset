@@ -1,6 +1,6 @@
 import Foundation
 
-/// Search and similar videos, read with the requests YouTube's own page makes. No API key.
+/// Search, similar videos and playlists, read with the requests YouTube's own page makes. No API key.
 enum Catalog {
     enum Failure: Error { case unreadable }
 
@@ -22,6 +22,28 @@ enum Catalog {
     /// What YouTube lists next to the video, best first.
     static func related(to id: String) async throws -> [Video] {
         try await load("next", ["videoId": id]).videos.filter { $0.id != id }
+    }
+
+    /// The whole playlist, as far as it makes sense to queue. Private ones come back unreadable.
+    static func playlist(_ id: String) async throws -> [Video] {
+        var page = try await load("browse", ["browseId": "VL" + id])
+        var videos = page.videos
+        while let next = page.next, videos.count < 500 {
+            guard let more = try? await load("browse", ["continuation": next]), !more.videos.isEmpty else { break }
+            page = more
+            videos += more.videos
+        }
+        guard !videos.isEmpty else { throw Failure.unreadable }
+        var seen = Set<String>()
+        return videos.filter { seen.insert($0.id).inserted }
+    }
+
+    /// Name and channel of a video known only by its link.
+    static func about(_ id: String) async throws -> Video {
+        struct About: Decodable { var title: String, author_name: String }
+        let url = URL(string: "https://www.youtube.com/oembed?format=json&url=https://youtu.be/\(id)")!
+        let about = try JSONDecoder().decode(About.self, from: await URLSession.shared.data(from: url).0)
+        return Video(id: id, title: about.title, channel: about.author_name)
     }
 
     private static func load(_ endpoint: String, _ query: [String: String]) async throws -> Page {
@@ -62,8 +84,11 @@ enum Catalog {
                 if let video = found(item) { page.videos.append(video) }
             } else if let item = object["lockupViewModel"] as? [String: Any] {
                 if let video = listed(item) { page.videos.append(video) }
+            } else if let item = object["playlistVideoRenderer"] as? [String: Any] {
+                if let video = queued(item) { page.videos.append(video) }
             } else if let item = object["continuationItemRenderer"] {
-                page.next = first("token", in: item) as? String ?? page.next
+                // A playlist has one more after its own, for the empty rest of the page.
+                page.next = page.next ?? first("token", in: item) as? String
             } else {
                 for (key, value) in object where key != "topbar" { collect(value, into: &page) }
             }
@@ -89,6 +114,13 @@ enum Catalog {
         let lines = all("text", in: about["metadata"] ?? "").compactMap { ($0 as? [String: Any])?["content"] as? String }
         return Video(id: id, title: title, channel: lines.first ?? "", duration: duration,
                      views: lines.dropFirst().lazy.compactMap(count).first)
+    }
+
+    /// A line of a playlist. Deleted and private videos stay on it, but cannot be played.
+    private static func queued(_ item: [String: Any]) -> Video? {
+        guard let id = item["videoId"] as? String, let title = text(item["title"]), item["isPlayable"] as? Bool != false,
+              let duration = (item["lengthSeconds"] as? String).flatMap(Double.init) else { return nil }
+        return Video(id: id, title: title, channel: text(item["shortBylineText"]) ?? "", duration: duration)
     }
 
     private static func text(_ node: Any?) -> String? {

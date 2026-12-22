@@ -18,11 +18,18 @@ enum Suggestions {
         return suited.sorted { played[$0.id] ?? .distantPast < played[$1.id] ?? .distantPast }
     }
 
-    /// The mixes to look for similar ones to: listened to for a while, or just opened when there are few of those.
-    static func seeds(from history: [Video]) -> [Video] {
-        let heard = history.filter(\.wasHeard).prefix(10)
-        let opened = history.filter { !$0.wasHeard }.prefix(max(0, 4 - heard.count))
-        return Array(heard + opened)
+    /// The mixes to look for similar ones to, by turns the last favorites and the last ones
+    /// listened to for a while. Just opened ones only when there are few of those.
+    static func seeds(from history: [Video], favorites: [Video] = []) -> [Video] {
+        let liked = Array(favorites.prefix(8))
+        let known = Set(liked.map(\.id))
+        let rest = history.filter { !known.contains($0.id) }
+        let heard = Array(rest.filter(\.wasHeard).prefix(12 - liked.count))
+        let opened = rest.filter { !$0.wasHeard }.prefix(max(0, 4 - liked.count - heard.count))
+        let turns = (0..<max(liked.count, heard.count)).flatMap { index in
+            [liked, heard].compactMap { index < $0.count ? $0[index] : nil }
+        }
+        return turns + opened
     }
 
     /// One list out of many. Similar to several mixes beats similar to one, recent beats old.
@@ -57,9 +64,9 @@ final class ForYou {
     private(set) var videos: [Video] = []
     @ObservationIgnored private var seeds = Set<String>()
 
-    /// Asks YouTube again only after something else was listened to.
-    func refresh(from history: [Video]) async {
-        let picked = Suggestions.seeds(from: history)
+    /// Asks YouTube again only after something else was listened to or liked.
+    func refresh(history: [Video], favorites: [Video], hidden: Hidden) async {
+        let picked = Suggestions.seeds(from: history.filter { !hidden.covers($0) }, favorites: favorites)
         guard phase != .ready || Set(picked.map(\.id)) != seeds else { return }
         if videos.isEmpty { phase = .loading }
         let lists = await withTaskGroup(of: (Int, [Video]?).self) { group in
@@ -75,7 +82,7 @@ final class ForYou {
             if videos.isEmpty { phase = .failed }
             return
         }
-        videos = Suggestions.rank(lists, excluding: history)
+        videos = Suggestions.rank(lists.map { $0.filter { !hidden.covers($0) } }, excluding: history + favorites)
         seeds = Set(picked.map(\.id))
         phase = .ready
     }

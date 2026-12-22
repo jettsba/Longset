@@ -37,6 +37,7 @@ enum Preference {
     static let volume = "volume"
     static let repeats = "repeat"
     static let endless = "endlessPlayback"
+    static let hotkeys = "hotkeys"
 
     static var card: (style: CardStyle, shape: CardShape) {
         let defaults = UserDefaults.standard
