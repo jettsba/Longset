@@ -7,12 +7,12 @@
   </picture>
 </h1>
 
-[English](README.md) · **Русский**
-
 Нативный мини-плеер для миксов с YouTube.
 
 [![Последний релиз](https://img.shields.io/github/v/release/jettsba/Longset?label=download&color=d9001b)](https://github.com/jettsba/Longset/releases/latest)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)
+
+[English](README.md) · **Русский**
 
 <img src="docs/ru/hero.webp" width="784" alt="Longset играет deep house микс от gesus8, карточка в виде пластинки">
 
@@ -48,7 +48,7 @@
 ## Установка
 
 <p align="center">
-  <img src="docs/dmg.webp" width="500" alt="Окно установщика Longset.dmg">
+  <img src="docs/dmg.webp" width="640" alt="Окно установщика Longset.dmg">
 </p>
 
 1. Скачайте `Longset.dmg` из [последнего релиза](https://github.com/jettsba/Longset/releases/latest).

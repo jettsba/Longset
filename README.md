@@ -7,12 +7,12 @@
   </picture>
 </h1>
 
-**English** · [Русский](README.ru.md)
-
 A native mini player for YouTube mixes.
 
 [![Latest release](https://img.shields.io/github/v/release/jettsba/Longset?label=download&color=d9001b)](https://github.com/jettsba/Longset/releases/latest)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)
+
+**English** · [Русский](README.ru.md)
 
 <img src="docs/hero.webp" width="784" alt="Longset playing a deep house mix by gesus8 on a vinyl record">
 
@@ -48,7 +48,7 @@ The tracklist, the queue and the library open right in the player.
 ## Install
 
 <p align="center">
-  <img src="docs/dmg.webp" width="500" alt="Longset.dmg installer window">
+  <img src="docs/dmg.webp" width="640" alt="Longset.dmg installer window">
 </p>
 
 1. Download `Longset.dmg` from the [latest release](https://github.com/jettsba/Longset/releases/latest).
