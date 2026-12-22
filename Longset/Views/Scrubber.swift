@@ -4,8 +4,12 @@ import SwiftUI
 struct Scrubber: View {
     var showsTimes = true
     @Environment(Player.self) private var player
-    @State private var dragged: Double?
     @State private var hovered: Double?
+
+    /// By hand here or on the record.
+    private var dragged: Double? {
+        player.duration > 0 ? player.scrubTime.map { $0 / player.duration } : nil
+    }
 
     private var fraction: Double {
         dragged ?? (player.duration > 0 ? player.time / player.duration : 0)
@@ -25,11 +29,8 @@ struct Scrubber: View {
                     GeometryReader { geometry in
                         Color.clear.contentShape(Rectangle())
                             .gesture(DragGesture(minimumDistance: 0)
-                                .onChanged { dragged = position($0.location.x, geometry.size.width) }
-                                .onEnded { drag in
-                                    player.seek(to: position(drag.location.x, geometry.size.width) * player.duration)
-                                    dragged = nil
-                                })
+                                .onChanged { player.scrubTime = position($0.location.x, geometry.size.width) * player.duration }
+                                .onEnded { _ in player.endScrub() })
                             .onContinuousHover { phase in
                                 switch phase {
                                 case .active(let point): hovered = position(point.x, geometry.size.width)

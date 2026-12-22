@@ -13,8 +13,16 @@ struct PlayerLayout: Equatable {
         case strip
     }
 
-    /// The proportions of an iPod classic, 61.8 × 103.5 mm.
-    static let towerSize = CGSize(width: 340, height: 569)
+    /// An upright window with nothing to spare around this card.
+    static func towerSize(style: CardStyle, shape: CardShape) -> CGSize {
+        let side = 340 - margin * 2
+        return CGSize(width: 340, height: top + side * (shape == .wide && style != .vinyl ? 9.0 / 16 : 1) + full)
+    }
+    /// The bar with the window buttons, with some air under it.
+    private static let top = 48.0
+    private static let margin = 24.0
+    /// What the controls of an upright player take, with the volume and without.
+    private static let full = 240.0, short = 206.0
     static let tileSize = CGSize(width: 260, height: 260)
     static let stripSize = CGSize(width: 460, height: 92)
     static let minimum = CGSize(width: 270, height: 64)
@@ -28,6 +36,8 @@ struct PlayerLayout: Equatable {
     let controls: CGRect
     let cornerRadius: Double
     let showsVolume: Bool
+    /// Height an upright player has to spread between its controls.
+    private(set) var air = 0.0
 
     init(size: CGSize, style: CardStyle, shape: CardShape) {
         let (width, height) = (size.width, size.height)
@@ -55,15 +65,18 @@ struct PlayerLayout: Equatable {
             cornerRadius = 12
             showsVolume = height >= 280
         } else {
-            let top = 48.0, margin = 24.0
-            let full = 247.0, short = 218.0, smallest = 120.0
+            let (top, margin, full, short) = (Self.top, Self.margin, Self.full, Self.short)
+            let smallest = 120.0
             let room = height - top
             if room - short >= smallest {
                 form = .tower
                 showsVolume = room - full >= smallest
                 let below = showsVolume ? full : short
                 let side = min(width - margin * 2, (room - below) / ratio)
-                card = CGRect(x: (width - side) / 2, y: top, width: side, height: side * ratio)
+                let spare = room - below - side * ratio
+                air = min(spare, 72)
+                // In a very tall window the card comes down to the controls.
+                card = CGRect(x: (width - side) / 2, y: top + (spare - air) * 0.45, width: side, height: side * ratio)
                 controls = CGRect(x: margin, y: card.maxY, width: width - margin * 2, height: height - card.maxY)
                 cornerRadius = 12
             } else {

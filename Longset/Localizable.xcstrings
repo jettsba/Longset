@@ -532,56 +532,6 @@
         }
       }
     },
-    "Signed in": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вход выполнен"
-          }
-        }
-      }
-    },
-    "Not signed in": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вход не выполнен"
-          }
-        }
-      }
-    },
-    "Sign Out": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выйти"
-          }
-        }
-      }
-    },
-    "Sign In…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Войти…"
-          }
-        }
-      }
-    },
-    "Sign in to YouTube": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вход в YouTube"
-          }
-        }
-      }
-    },
     "Block ads": {
       "localizations": {
         "ru": {
@@ -598,16 +548,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "О приложении Longset"
-          }
-        }
-      }
-    },
-    "Signing in is optional. Some videos are not available without an account.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Входить необязательно. Некоторые видео недоступны без аккаунта."
           }
         }
       }

@@ -69,9 +69,14 @@ check(Suggestions.rank([(1...5).map { mix("v\($0)", "One") } + [mix("w")]], excl
 let saved = #"[{"id":"yfzDBgEpTQU","title":"T","channel":"C","duration":60,"chapters":[],"position":0,"playedAt":0}]"#
 check(try? JSONDecoder().decode([Video].self, from: Data(saved.utf8)).count, 1)
 
-let sizes: [(CGSize, PlayerLayout.Form)] = [(PlayerLayout.towerSize, .tower), (PlayerLayout.tileSize, .tile), (PlayerLayout.stripSize, .strip),
+let sizes: [(CGSize, PlayerLayout.Form)] = [(PlayerLayout.towerSize(style: .cover, shape: .square), .tower), (PlayerLayout.tileSize, .tile), (PlayerLayout.stripSize, .strip),
                                             (PlayerLayout.minimum, .strip), (CGSize(width: 800, height: 420), .stage), (PlayerLayout.panelMinimum, .tower)]
 for (size, form) in sizes { check(PlayerLayout(size: size, style: .cover, shape: .square).form, form) }
+// The upright window fits its card exactly, whatever the card.
+for style in CardStyle.allCases { for shape in CardShape.allCases {
+    let layout = PlayerLayout(size: PlayerLayout.towerSize(style: style, shape: shape), style: style, shape: shape)
+    check([layout.form == .tower, layout.showsVolume, layout.air < 0.01, layout.card.width == 292], [true, true, true, true])
+} }
 // In every window the card stays inside and leaves the controls some room.
 for style in CardStyle.allCases { for shape in CardShape.allCases {
     for width in stride(from: 270.0, through: 1200, by: 31) { for height in stride(from: 64.0, through: 1200, by: 29) {

@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// A record with the thumbnail for a label. Turns at 33⅓ while the mix plays,
-/// the needle moves inwards with the time, and dragging the record rewinds it.
+/// A record with the thumbnail for a label. Turns while the mix plays,
+/// and dragging it round moves the timeline along.
 struct VinylView: NSViewRepresentable {
     let player: Player
 
     func makeNSView(context: Context) -> RecordView {
         let view = RecordView()
-        view.onScrub = { [player] in player.seek(to: player.time + $0) }
+        view.onScrub = { [player] in player.scrubTime = $0 }
+        view.onRelease = { [player] in player.endScrub() }
         view.onClick = { [player] in player.toggle() }
         return view
     }
@@ -16,18 +17,21 @@ struct VinylView: NSViewRepresentable {
         let duration = player.duration
         view.label = player.artwork?.square
         view.gaps = duration > 0 ? player.chapters.map { $0.start / duration } : []
-        view.progress = duration > 0 ? player.time / duration : 0
+        view.time = player.time
+        view.duration = player.isAd ? 0 : duration
         view.isSpinning = player.status == .playing && !player.isStalled
     }
 }
 
 final class RecordView: NSView {
     var onScrub: ((Double) -> Void)?
+    var onRelease: (() -> Void)?
     var onClick: (() -> Void)?
 
     var label: NSImage? { didSet { if label !== oldValue { labelLayer.contents = label } } }
     var gaps: [Double] = [] { didSet { if gaps != oldValue { drawGrooves() } } }
-    var progress = 0.0 { didSet { if abs(progress - oldValue) > 0.0002 { placeArm() } } }
+    var time = 0.0
+    var duration = 0.0
     var isSpinning = false {
         didSet { if isSpinning != oldValue, grab == nil { isSpinning ? spinUp() : spinDown() } }
     }
@@ -37,15 +41,19 @@ final class RecordView: NSView {
     private let grooves = CALayer()
     private let labelLayer = CALayer()
     private let sheen = CAGradientLayer()
-    private let arm = CALayer()
-    private let armShape = CAShapeLayer()
-    private let headShape = CAShapeLayer()
 
-    /// One turn at 33⅓ rpm.
-    private let turn = 60 / (100.0 / 3)
-    /// How much of the mix one turn by hand covers.
-    private let secondsPerTurn = 60.0
-    private var grab: (angle: Double, rotation: Double, turned: Double, moved: Bool)?
+    /// Seconds for one turn. A real record takes 1.8, with a picture on it that is too much to look at.
+    private let turn = 9.0
+    private var speed: Double { 2 * .pi / turn }
+
+    private struct Grab {
+        var angle: Double
+        let rotation: Double
+        let time: Double
+        var turned = 0.0
+    }
+    private var grab: Grab?
+    private var pressed: CGPoint?
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -56,9 +64,8 @@ final class RecordView: NSView {
         wantsLayer = true
         guard let root = layer else { return }
         root.masksToBounds = false
-        for item in [shadowLayer, record, sheen, arm] { root.addSublayer(item) }
+        for item in [shadowLayer, record, sheen] { root.addSublayer(item) }
         for item in [grooves, labelLayer] { record.addSublayer(item) }
-        for item in [armShape, headShape] { arm.addSublayer(item) }
 
         labelLayer.contentsGravity = .resizeAspectFill
         labelLayer.masksToBounds = true
@@ -83,7 +90,7 @@ final class RecordView: NSView {
     // MARK: Drawing
 
     private var center: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
-    private var radius: Double { max(0, min(bounds.width, bounds.height) / 2 * 0.97) }
+    private var radius: Double { max(0, min(bounds.width, bounds.height) / 2) }
     private var labelRadius: Double { radius * 0.36 }
     private var playable: ClosedRange<Double> { radius * 0.42 ... radius * 0.95 }
 
@@ -110,8 +117,6 @@ final class RecordView: NSView {
         shadowLayer.shadowPath = CGPath(ellipseIn: disc, transform: nil)
         drawHole()
         drawGrooves()
-        drawArm()
-        placeArm()
         CATransaction.commit()
         if isSpinning, record.animation(forKey: "spin") == nil { spinUp() }
     }
@@ -132,7 +137,7 @@ final class RecordView: NSView {
         hole.lineWidth = 1
     }
 
-    /// Distance from the center the needle is at, on its way from the edge to the label.
+    /// How far from the center this part of the mix is, on the way from the edge to the label.
     private func distance(at progress: Double) -> Double {
         playable.upperBound - (playable.upperBound - playable.lowerBound) * min(1, max(0, progress))
     }
@@ -173,52 +178,6 @@ final class RecordView: NSView {
         grooves.contentsScale = scale
     }
 
-    // MARK: Tonearm
-
-    private var pivot: CGPoint { CGPoint(x: center.x + radius * 0.93, y: center.y - radius * 0.9) }
-    private var armLength: Double { radius * 1.12 }
-    /// Everything on the arm is measured for a record of this radius.
-    private var armScale: Double { radius / 142 }
-
-    private func drawArm() {
-        arm.bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
-        arm.anchorPoint = .zero
-        arm.position = pivot
-        arm.shadowOpacity = 0.5
-        arm.shadowRadius = 4
-        arm.shadowOffset = CGSize(width: 2, height: 4)
-
-        // Drawn pointing right from the pivot, turned into place by placeArm.
-        let tube = CGMutablePath()
-        let k = armScale
-        tube.move(to: CGPoint(x: -16 * k, y: 0))
-        tube.addLine(to: CGPoint(x: armLength - 16 * k, y: 0))
-        armShape.path = tube
-        armShape.strokeColor = NSColor(white: 0.86, alpha: 1).cgColor
-        armShape.lineWidth = 3 * k
-        armShape.lineCap = .round
-
-        let head = CGMutablePath()
-        head.addRoundedRect(in: CGRect(x: armLength - 20 * k, y: -4.5 * k, width: 22 * k, height: 9 * k), cornerWidth: 2.5 * k, cornerHeight: 2.5 * k)
-        head.addRoundedRect(in: CGRect(x: -24 * k, y: -5.5 * k, width: 13 * k, height: 11 * k), cornerWidth: 3 * k, cornerHeight: 3 * k)
-        head.addEllipse(in: CGRect(x: -8 * k, y: -8 * k, width: 16 * k, height: 16 * k))
-        headShape.path = head
-        headShape.fillColor = NSColor(white: 0.72, alpha: 1).cgColor
-        headShape.strokeColor = NSColor(white: 1, alpha: 0.5).cgColor
-        headShape.lineWidth = 0.5
-    }
-
-    private func placeArm() {
-        guard radius > 0 else { return }
-        let toCenter = CGPoint(x: center.x - pivot.x, y: center.y - pivot.y)
-        let reach = hypot(toCenter.x, toCenter.y)
-        let target = distance(at: progress)
-        // The angle at the pivot of a triangle whose three sides are known.
-        let cosine = (reach * reach + armLength * armLength - target * target) / (2 * reach * armLength)
-        let angle = atan2(toCenter.y, toCenter.x) - acos(min(1, max(-1, cosine)))
-        arm.transform = CATransform3DMakeRotation(angle, 0, 0, 1)
-    }
-
     // MARK: Spinning
 
     private var rotation: Double {
@@ -237,35 +196,41 @@ final class RecordView: NSView {
         let from = rotation
         hold(at: from)
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        // Half a turn at a rising speed ends exactly at the speed the steady spin has.
+        // The rising speed ends exactly at the one the steady spin has: twice the average, by the curve.
+        let time = 1.8, way = speed * time / 2
         let start = CABasicAnimation(keyPath: "transform.rotation.z")
         start.fromValue = from
-        start.toValue = from + .pi
-        start.duration = turn
+        start.toValue = from + way
+        start.duration = time
         start.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.75, 0.5)
         let steady = CABasicAnimation(keyPath: "transform.rotation.z")
-        steady.fromValue = from + .pi
-        steady.toValue = from + .pi * 3
+        steady.fromValue = from + way
+        steady.toValue = from + way + .pi * 2
         steady.duration = turn
         steady.repeatCount = .infinity
-        steady.beginTime = record.convertTime(CACurrentMediaTime(), from: nil) + turn
+        steady.beginTime = record.convertTime(CACurrentMediaTime(), from: nil) + time
         record.add(start, forKey: "start")
         record.add(steady, forKey: "spin")
     }
 
     private func spinDown() {
         let from = rotation
-        let to = from + .pi / 3
-        hold(at: to)
+        // Starts at the speed the record has, the curve falls 1.72 times faster than on average.
+        let time = 1.1, way = record.animation(forKey: "spin") == nil ? 0 : speed * time / 1.72
+        hold(at: from + way)
+        guard way > 0 else { return }
         let stop = CABasicAnimation(keyPath: "transform.rotation.z")
         stop.fromValue = from
-        stop.toValue = to
-        stop.duration = 0.7
+        stop.toValue = from + way
+        stop.duration = time
         stop.timingFunction = CAMediaTimingFunction(name: .easeOut)
         record.add(stop, forKey: "stop")
     }
 
-    // MARK: Scratching
+    // MARK: Dragging
+
+    /// A whole mix takes a dozen turns by hand, a short video fewer.
+    private var secondsPerTurn: Double { max(30, duration / 12) }
 
     private func angle(of event: NSEvent) -> Double {
         let point = convert(event.locationInWindow, from: nil)
@@ -278,30 +243,42 @@ final class RecordView: NSView {
             window?.performDrag(with: event)
             return
         }
-        let current = rotation
-        hold(at: current)
-        grab = (angle(of: event), current, 0, false)
+        // The record goes on turning until the hand really moves, so a click never nudges it.
+        pressed = point
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if grab == nil {
+            let point = convert(event.locationInWindow, from: nil)
+            guard let pressed, duration > 0, hypot(point.x - pressed.x, point.y - pressed.y) > 4 else { return }
+            let current = rotation
+            hold(at: current)
+            grab = Grab(angle: angle(of: event), rotation: current, time: time)
+            onScrub?(time)
+            return
+        }
         guard var held = grab else { return }
         let now = angle(of: event)
         var step = now - held.angle
         if step > .pi { step -= 2 * .pi }
         if step < -.pi { step += 2 * .pi }
         held.angle = now
-        held.turned += step
-        if abs(held.turned) > 0.04 { held.moved = true }
+        // Stops at both ends of the mix.
+        let turns = { (seconds: Double) in seconds / self.secondsPerTurn * 2 * .pi }
+        held.turned = min(max(held.turned + step, turns(-held.time)), turns(duration - 1 - held.time))
         grab = held
         hold(at: held.rotation + held.turned)
+        onScrub?(held.time + held.turned / (2 * .pi) * secondsPerTurn)
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let held = grab else { return }
+        defer { pressed = nil }
+        guard grab != nil else {
+            if pressed != nil { onClick?() }
+            return
+        }
         grab = nil
-        if held.moved { onScrub?(held.turned / (2 * .pi) * secondsPerTurn) }
-        // A click changes isSpinning, which moves the record on from here by itself.
+        onRelease?()
         if isSpinning { spinUp() }
-        if !held.moved { onClick?() }
     }
 }

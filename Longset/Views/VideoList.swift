@@ -95,10 +95,12 @@ struct PanelBar<Accessory: View>: View {
                 }
             }
         }
-        .frame(height: 48)
-        .padding(.horizontal, 16)
+        // In line with the window buttons and with the bar of the player.
+        .padding(.horizontal, 5)
+        .frame(height: 40)
         .contentShape(Rectangle())
         .gesture(WindowDragGesture())
+        .padding(.bottom, 6)
     }
 }
 

@@ -51,12 +51,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Window
 
     private func makeWindow() {
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: PlayerLayout.towerSize),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: PlayerLayout.towerSize(style: Preference.card.style, shape: Preference.card.shape)),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.title = "Longset"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        // Empty, it only moves the window buttons off the rounded corner.
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unifiedCompact
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenNone)
@@ -78,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    private var card: (CardStyle, CardShape)?
+    private var card: (style: CardStyle, shape: CardShape)?
     private var sizeBeforePanel: (old: CGSize, grown: CGSize)?
 
     private func applyPreferences() {
@@ -87,8 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let level: NSWindow.Level = defaults.bool(forKey: Preference.floating) ? .floating : .normal
         if window.level != level { window.level = level }
 
-        let new = (defaults.string(forKey: Preference.style).flatMap(CardStyle.init) ?? .video,
-                   defaults.string(forKey: Preference.shape).flatMap(CardShape.init) ?? .square)
+        let new = Preference.card
         if let old = card, old != new {
             let size = window.frame.size
             if let height = PlayerLayout.towerHeight(width: size.width, height: size.height, from: old, to: new) {

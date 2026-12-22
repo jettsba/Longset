@@ -5,7 +5,7 @@ struct PlayerView: View {
     @Environment(PlayerScreen.self) private var screen
     @Environment(\.colorScheme) private var systemScheme
     @AppStorage(Preference.style) private var style = CardStyle.video
-    @AppStorage(Preference.shape) private var shape = CardShape.square
+    @AppStorage(Preference.shape) private var shape = CardShape.wide
     @AppStorage(Preference.ambient) private var ambient = true
     @State private var isTargeted = false
 
@@ -83,7 +83,7 @@ struct PlayerView: View {
 
     @ViewBuilder private func controls(_ layout: PlayerLayout) -> some View {
         switch layout.form {
-        case .tower: TowerControls(showsVolume: layout.showsVolume)
+        case .tower: TowerControls(showsVolume: layout.showsVolume, air: layout.air)
         case .stage: StageControls(showsVolume: layout.showsVolume)
         case .tile: TileControls()
         case .strip: StripControls(size: layout.controls.size, showsVolume: layout.showsVolume)
@@ -95,15 +95,16 @@ struct PlayerView: View {
 
 private struct TowerControls: View {
     let showsVolume: Bool
+    let air: Double
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            TitleRow()
+            TitleRow().padding(.top, 26 + air * 0.3)
             Scrubber().padding(.top, 12)
-            Transport().padding(.top, 6)
-            if showsVolume { VolumeRow().padding(.top, 14) }
-            UpNextLine().padding(.top, showsVolume ? 8 : 2)
+            Transport().padding(.top, 6 + air * 0.2)
+            if showsVolume { VolumeRow().padding(.top, 14 + air * 0.2) }
+            Spacer(minLength: showsVolume ? 14 : 8)
+            UpNextLine()
         }
         .padding(.bottom, 4)
         .frame(maxWidth: 560)
@@ -235,9 +236,9 @@ private struct TopBar: View {
             }
             MoreMenu()
         }
-        .padding(.trailing, 12)
-        // In line with the window buttons.
-        .frame(height: 34)
+        // The mirror image of the window buttons: as far from the corner and on the same line.
+        .padding(.trailing, 5)
+        .frame(height: 40)
     }
 }
 
@@ -310,7 +311,7 @@ struct SizeMenu: View {
 
     var body: some View {
         Menu("Size") {
-            Button("Player") { screen.resize?(PlayerLayout.towerSize) }
+            Button("Player") { screen.resize?(PlayerLayout.towerSize(style: Preference.card.style, shape: Preference.card.shape)) }
                 .keyboardShortcut("1", modifiers: [.command, .option])
             Button("Tile") { screen.resize?(PlayerLayout.tileSize) }
                 .keyboardShortcut("2", modifiers: [.command, .option])

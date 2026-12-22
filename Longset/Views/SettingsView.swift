@@ -1,16 +1,14 @@
 import SwiftUI
-import WebKit
 
 struct SettingsView: View {
     @Environment(Player.self) private var player
     @AppStorage(Preference.style) private var style = CardStyle.video
-    @AppStorage(Preference.shape) private var shape = CardShape.square
+    @AppStorage(Preference.shape) private var shape = CardShape.wide
     @AppStorage(Preference.ambient) private var ambient = true
     @AppStorage(Preference.floating) private var floating = false
     @AppStorage(Preference.resume) private var resume = true
     @AppStorage(Preference.endless) private var endless = true
     @AppStorage(Preference.blocksAds) private var blocksAds = true
-    @State private var account = Account()
 
     var body: some View {
         Form {
@@ -36,29 +34,14 @@ struct SettingsView: View {
                     Text("Endless playback")
                     Text("When a video ends, a similar one starts.")
                 }
-            }
-            Section {
                 Toggle("Block ads", isOn: $blocksAds)
                     .onChange(of: blocksAds) { player.applyAdBlocking() }
-                LabeledContent(account.isSignedIn ? "Signed in" : "Not signed in") {
-                    if account.isSignedIn {
-                        Button("Sign Out") { Task { await account.signOut(); player.reload() } }
-                    } else {
-                        Button("Sign In…") { account.signIn { player.reload() } }
-                    }
-                }
-            } header: {
-                Text(verbatim: "YouTube")
-            } footer: {
-                Text("Signing in is optional. Some videos are not available without an account.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
         .background(FocusReset())
-        .task { await account.refresh() }
     }
 }
 
@@ -155,61 +138,5 @@ private struct StyleTile: View {
         } else {
             LinearGradient(colors: [.orange, .pink, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
-    }
-}
-
-/// The YouTube sign-in, kept in the same store the player page reads.
-@MainActor @Observable
-final class Account: NSObject, WKNavigationDelegate, NSWindowDelegate {
-    private(set) var isSignedIn = false
-    @ObservationIgnored private var window: NSWindow?
-    @ObservationIgnored private var done: (() -> Void)?
-
-    func refresh() async {
-        let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        isSignedIn = cookies.contains { $0.name == "LOGIN_INFO" && $0.domain.hasSuffix("youtube.com") }
-    }
-
-    func signIn(done: @escaping () -> Void) {
-        self.done = done
-        let configuration = WKWebViewConfiguration()
-        // macOS keeps passkeys for browsers only. Told there are none, Google asks for something
-        // that works here, like a tap on the phone, and not for a key it can never get.
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: "delete window.PublicKeyCredential;", injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 480, height: 640), configuration: configuration)
-        view.customUserAgent = YouTubePage.userAgent
-        view.navigationDelegate = self
-        view.load(URLRequest(url: URL(string: "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F")!))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = String(localized: "Sign in to YouTube")
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        window.delegate = self
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        self.window = window
-    }
-
-    func signOut() async {
-        let store = WKWebsiteDataStore.default()
-        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-        await refresh()
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard webView.url?.host() == "www.youtube.com" else { return }
-        Task {
-            await refresh()
-            guard isSignedIn else { return }
-            window?.close()
-            done?()
-            done = nil
-        }
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        window?.contentView = nil
-        window = nil
     }
 }

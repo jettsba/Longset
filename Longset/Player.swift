@@ -21,6 +21,8 @@ final class Player {
         didSet { if status != oldValue { keepAwake() } }
     }
     private(set) var time = 0.0
+    /// Where the timeline or the record is being dragged to, until it is let go.
+    var scrubTime: Double?
     private(set) var isAd = false
     private(set) var isLive = false
     private(set) var isStalled = false
@@ -138,6 +140,13 @@ final class Player {
         publish()
     }
 
+    /// Lets go of the timeline or the record.
+    func endScrub() {
+        guard let target = scrubTime else { return }
+        scrubTime = nil
+        seek(to: target)
+    }
+
     func skip(by seconds: Double) { seek(to: time + seconds) }
 
     func next() {
@@ -205,6 +214,7 @@ final class Player {
         self.video = video
         if isNew { findRelated() }
         time = 0
+        scrubTime = nil
         isAd = false
         isLive = false
         isStalled = false
@@ -392,8 +402,8 @@ final class Player {
         reload()
     }
 
-    /// Picks up a sign-in, a sign-out or other scripts. When paused, only with the next play.
-    func reload() {
+    /// When paused, only with the next play.
+    private func reload() {
         guard loadedID != nil else { return }
         if isPlaying { return load(at: time) }
         saveProgress(force: true)

@@ -38,9 +38,15 @@ enum Preference {
     static let repeats = "repeat"
     static let endless = "endlessPlayback"
 
+    static var card: (style: CardStyle, shape: CardShape) {
+        let defaults = UserDefaults.standard
+        return (defaults.string(forKey: style).flatMap(CardStyle.init) ?? .video,
+                defaults.string(forKey: shape).flatMap(CardShape.init) ?? .wide)
+    }
+
     static func register() {
         UserDefaults.standard.register(defaults: [
-            style: CardStyle.video.rawValue, shape: CardShape.square.rawValue,
+            style: CardStyle.video.rawValue, shape: CardShape.wide.rawValue,
             ambient: true, floating: false, resume: true, blocksAds: true, longOnly: true, volume: 1.0, repeats: false, endless: true,
             // There is nothing to see in full screen.
             "NSFullScreenMenuItemEverywhere": false,
