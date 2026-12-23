@@ -53,12 +53,21 @@
       silence.offset.value = 0;
       silence.connect(output);
       silence.start();
+      // WebKit prefers a video that has a picture and sits in the player, so it gets one, black.
+      const canvas = document.createElement("canvas");
+      const paint = canvas.getContext("2d");
+      const stream = canvas.captureStream();
+      // The stream only carries what is painted after it was made.
+      setInterval(() => paint.fillRect(0, 0, canvas.width, canvas.height), 1000);
+      stream.addTrack(output.stream.getAudioTracks()[0]);
       decoy = document.createElement("video");
-      // Large enough for WebKit to take it seriously.
-      decoy.style.cssText = "position:fixed;top:0;left:0;width:640px;height:480px;z-index:-1;opacity:0;visibility:visible;pointer-events:none";
-      decoy.srcObject = output.stream;
-      document.body.append(decoy);
+      decoy.playsInline = true;
+      decoy.srcObject = stream;
+      // Under the real one. After it in the page, whoever looks for a video has to find that one.
+      decoy.style.cssText = "position:absolute;inset:0;z-index:-1;visibility:visible!important;pointer-events:none";
     }
+    const video = document.querySelector("#movie_player video");
+    if (video && video !== decoy && decoy.parentNode !== video.parentNode) video.after(decoy);
     context.resume();
     decoy.play().catch(() => {});
   };
