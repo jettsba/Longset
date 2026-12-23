@@ -19,7 +19,8 @@
   style.textContent = `
     html[data-longset-unseen] #movie_player video,
     html[data-longset-covered] #movie_player:not(.ad-showing) video { visibility: hidden !important; }`;
-  let isCovered = false;
+  // Covered until the app says otherwise, or the page shows up while it loads.
+  let isCovered = true;
   const follow = () => {
     const root = document.documentElement;
     if (!root) return;

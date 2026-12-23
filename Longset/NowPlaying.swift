@@ -23,8 +23,19 @@ final class NowPlaying {
     private let center = MPNowPlayingInfoCenter.default()
     private let commands = MPRemoteCommandCenter.shared()
     private var artwork: MPMediaItemArtwork?
+    private let perform: @MainActor (Command) -> Void
+    private var isRegistered = false
 
     init(perform: @escaping @MainActor (Command) -> Void) {
+        self.perform = perform
+    }
+
+    /// Taking commands is enough to show up in Control Center, so this waits for something
+    /// to show. Otherwise the entry starts out empty and its tile may stay that way.
+    private func register() {
+        guard !isRegistered else { return }
+        isRegistered = true
+        let perform = perform
         func on(_ command: MPRemoteCommand, _ make: @escaping (MPRemoteCommandEvent) -> Command?) {
             command.isEnabled = true
             command.addTarget { event in
@@ -59,12 +70,6 @@ final class NowPlaying {
             center.playbackState = .stopped
             return
         }
-        // With no tracks to jump between, Control Center shows the skip buttons instead.
-        commands.nextTrackCommand.isEnabled = info.hasTracks
-        commands.previousTrackCommand.isEnabled = info.hasTracks
-        commands.skipForwardCommand.isEnabled = !info.hasTracks
-        commands.skipBackwardCommand.isEnabled = !info.hasTracks
-
         var entry: [String: Any] = [
             MPMediaItemPropertyTitle: info.title,
             MPMediaItemPropertyArtist: info.artist,
@@ -77,5 +82,12 @@ final class NowPlaying {
         entry[MPMediaItemPropertyArtwork] = artwork
         center.nowPlayingInfo = entry
         center.playbackState = playing ? .playing : .paused
+
+        register()
+        // With no tracks to jump between, Control Center shows the skip buttons instead.
+        commands.nextTrackCommand.isEnabled = info.hasTracks
+        commands.previousTrackCommand.isEnabled = info.hasTracks
+        commands.skipForwardCommand.isEnabled = !info.hasTracks
+        commands.skipBackwardCommand.isEnabled = !info.hasTracks
     }
 }
