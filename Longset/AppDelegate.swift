@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var hotkeys = Hotkeys()
     private var window: NSWindow?
     private var isLeaving = false
+    /// Keys the player has acted on and that are still down.
+    private var heldKeys: Set<UInt16> = []
     private var observer: NSObjectProtocol?
     private var occlusion: NSObjectProtocol?
 
@@ -20,9 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         makeWindow()
         hotkeys.perform = { [weak self] in self?.perform($0) }
         player.onProblem = { [weak self] in self?.report($0, $1) }
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self else { return event }
-            return self.handle(event) ? nil : event
+            return self.takes(event) ? nil : event
         }
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self else { return event }
@@ -267,6 +269,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A key belongs to the player from press to release. YouTube acts on the release of Space,
+    /// with the video in focus it would start again right after a pause.
+    private func takes(_ event: NSEvent) -> Bool {
+        if event.type == .keyUp { return heldKeys.remove(event.keyCode) != nil }
+        let isTaken = handle(event)
+        if isTaken { heldKeys.insert(event.keyCode) } else { heldKeys.remove(event.keyCode) }
+        return isTaken
+    }
+
     /// While text is being typed only the menus listen.
     private func handle(_ event: NSEvent) -> Bool {
         guard event.window === window, !(window?.firstResponder is NSText) else { return false }
@@ -276,7 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if shortcut == Shortcut(kVK_ANSI_V, .command) {
             return open(clipboard)
         } else if let hotkey = hotkeys.hotkey(for: shortcut) {
-            perform(hotkey)
+            if !event.isARepeat || hotkey.repeatsWhenHeld { perform(hotkey) }
         } else {
             return false
         }

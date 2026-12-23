@@ -19,7 +19,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
       - name: Draft the release
-        run: gh release create "$TAG" build/Longset.dmg --draft --verify-tag --title "Longset ${TAG#v}" --generate-notes
+        run: gh release create "$TAG" build/Longset.dmg --draft --verify-tag --title "Longset ${TAG#v}" --notes-file .github/release-notes.md
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}

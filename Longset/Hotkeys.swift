@@ -28,6 +28,9 @@ enum Hotkey: String, CaseIterable, Identifiable {
         Group(id: "view", title: "View", hotkeys: [.video, .cover, .vinyl, .player, .tile, .strip, .keepOnTop]),
     ]
 
+    /// Held down, the rest act once.
+    var repeatsWhenHeld: Bool { [.forward, .back, .volumeUp, .volumeDown].contains(self) }
+
     var isGlobal: Bool { rawValue.hasPrefix("global") }
 
     var title: LocalizedStringKey {
