@@ -12,6 +12,29 @@
     value: { metadata: null, playbackState: "none", setActionHandler() {}, setPositionState() {} },
   });
 
+  // The stream does not always win against a video that is drawn, against one that is not it
+  // does. So the picture goes whenever nobody sees it: behind a cover or a record, on another
+  // Space, with the window closed. The sound goes on, and ads stay in view for their skip button.
+  const style = document.createElement("style");
+  style.textContent = `
+    html[data-longset-unseen] #movie_player video,
+    html[data-longset-covered] #movie_player:not(.ad-showing) video { visibility: hidden !important; }`;
+  let isCovered = false;
+  const follow = () => {
+    const root = document.documentElement;
+    if (!root) return;
+    if (!style.isConnected) root.append(style);
+    root.toggleAttribute("data-longset-unseen", document.hidden);
+    root.toggleAttribute("data-longset-covered", isCovered);
+  };
+  window.longsetCover = (covered) => {
+    isCovered = covered;
+    follow();
+  };
+  document.addEventListener("visibilitychange", follow);
+  document.addEventListener("DOMContentLoaded", follow);
+  follow();
+
   let decoy, context;
 
   // The main one is the last one the user has touched, so this has to come after every

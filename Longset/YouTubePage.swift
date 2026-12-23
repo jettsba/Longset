@@ -105,6 +105,8 @@ final class YouTubePage: NSObject {
     func seek(to time: Double) { run("seek(\(time))") }
     func setVolume(_ volume: Double) { run("volume(\(Int((volume * 100).rounded())))") }
     func fade(to level: Double) { run("fade(\(level))") }
+    /// The card shows a cover or a record over the page. See nowplaying.js.
+    func setCovered(_ covered: Bool) { view.evaluateJavaScript("window.longsetCover?.(\(covered)); 0") }
     func setQuality(_ level: String) { run("quality('\(level)')") }
 
     private func run(_ call: String) {

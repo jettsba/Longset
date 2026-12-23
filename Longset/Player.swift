@@ -502,6 +502,7 @@ final class Player {
     /// Behind a cover or a record nobody sees the picture. The sound is the same at any quality.
     func applyQuality() {
         let style = UserDefaults.standard.string(forKey: Preference.style).flatMap(CardStyle.init)
+        page.setCovered(style != .video)
         page.setQuality(style != .video ? "tiny" : showsLargePicture ? "hd1080" : "hd720")
     }
 
