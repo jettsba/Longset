@@ -372,6 +372,7 @@ final class Player {
         hasVolume = false
         hasPicture = false
         status = .loading
+        commandedAt = .now
         library.add(video)
         page.load(video.id, at: time)
         publish()
@@ -424,6 +425,11 @@ final class Player {
             applyQuality()
         }
         let running = !state.paused
+        // YouTube may load a video and never start it, above all while the window is out of sight.
+        if status == .loading, state.paused, Date.now.timeIntervalSince(commandedAt) > 2 {
+            commandedAt = .now
+            page.play()
+        }
         // The page needs a moment to act on a command, its reports until then are old news.
         if Date.now.timeIntervalSince(commandedAt) > 1 {
             if running, status == .paused, !configured {
